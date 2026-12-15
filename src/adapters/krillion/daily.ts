@@ -94,6 +94,7 @@ export class DailyLocalizer {
   private source = "";
   private category: Category = "general";
   private composing = false;
+  private trustedDraft: string | null = null;
   private queued = false;
   private sequence = 0;
   private round = 0;
@@ -264,14 +265,23 @@ export class DailyLocalizer {
     const options = { signal: this.listeners.signal };
     surface.input.addEventListener("compositionstart", () => {
       this.composing = true;
+      this.trustedDraft = null;
       this.resolveDraft();
     }, options);
-    surface.input.addEventListener("compositionend", () => {
+    surface.input.addEventListener("compositionend", (event) => {
       this.composing = false;
-      this.resolveDraft();
+      this.trustedDraft = event.isTrusted ? surface.input.value : null;
+      this.resolveDraft(true);
     }, options);
     surface.input.addEventListener("input", (event) => {
       if (event instanceof InputEvent && event.isComposing) this.composing = true;
+      const previous = this.trustedDraft;
+      // Page-generated events and programmatic prefill never authorize
+      // external transfer. Only actual, finished user input does.
+      this.trustedDraft = event.isTrusted && !this.composing ? surface.input.value : null;
+      if (previous !== this.trustedDraft && this.state.snapshot().draft === surface.input.value) {
+        this.state.setDraft("", this.composing);
+      }
       this.resolveDraft();
     }, options);
     this.createPanel(surface);
@@ -354,6 +364,12 @@ export class DailyLocalizer {
     }
   }
 
+  private canRemote(draft: string): boolean {
+    return this.remoteEnabled && !this.doc.hidden && !this.composing &&
+      this.doc.location.pathname === "/" && this.active?.input.value === draft &&
+      this.trustedDraft === draft;
+  }
+
   private resolveDraftUnsafe(retryUnavailable: boolean): void {
     const surface = this.active;
     if (!surface || !this.preview || !this.status) return;
@@ -380,13 +396,13 @@ export class DailyLocalizer {
         this.machinePreview = false;
         this.machineProvider = "";
         const local = resolveLocalAnswer(ticket.draft, this.category);
-        if (local.kind !== "unavailable" || (this.native.status !== "ready" && !this.remoteEnabled)) {
+        if (local.kind !== "unavailable" || (this.native.status !== "ready" && !this.canRemote(ticket.draft))) {
           // A generic model may not override a known entity or disambiguation.
           this.state.finishTranslation(ticket, local);
         } else {
           this.machinePreview = true;
           const nativeCached = this.native.cached(ticket.draft, this.source);
-          const remoteCached = this.remoteEnabled ? this.remote.cached(ticket.draft, this.source) : null;
+          const remoteCached = this.canRemote(ticket.draft) ? this.remote.cached(ticket.draft, this.source) : null;
           if (nativeCached !== null || remoteCached !== null) {
             this.machineProvider = nativeCached !== null ? "browser-native" : MYMEMORY_ID;
             this.state.finishTranslation(ticket, { kind: "ready", equivalent: nativeCached ?? remoteCached ?? "" });
@@ -410,7 +426,7 @@ export class DailyLocalizer {
     const timer = setTimeout(() => {
       ticket.signal.removeEventListener("abort", cancel);
       if (ticket.signal.aborted) return;
-      const allowedRemote = this.remoteEnabled ? new Set([MYMEMORY_ID]) : new Set<string>();
+      const allowedRemote = this.canRemote(ticket.draft) ? new Set([MYMEMORY_ID]) : new Set<string>();
       void this.failover.translate({ text: ticket.draft, question }, ticket.signal, allowedRemote).then((result) => {
         if (this.state.finishTranslation(ticket, result === null
           ? { kind: "unavailable" } : { kind: "ready", equivalent: result.text })) {
@@ -468,6 +484,7 @@ export class DailyLocalizer {
     this.source = "";
     this.category = "general";
     this.composing = false;
+    this.trustedDraft = null;
     this.state.reset(++this.sequence);
   }
 
