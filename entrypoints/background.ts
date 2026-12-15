@@ -1,33 +1,28 @@
 import { browser } from "wxt/browser";
 import { readSettings, SETTINGS_KEY } from "../src/core/settings";
-import { fetchMyMemory, MYMEMORY_PORT, MyMemoryBudget, myMemoryPermissions, validRemoteDraft } from "../src/translation/mymemory";
+import { MYMEMORY_PORT, myMemoryPermissions } from "../src/translation/mymemory";
+import { isDailySender, MyMemoryBroker } from "../src/translation/remote-broker";
 
 export default defineBackground(() => {
-  const active = new Set<AbortController>();
-  const budget = new MyMemoryBudget();
   const consent = myMemoryPermissions(import.meta.env.FIREFOX);
-  const abortRemote = () => {
-    for (const controller of active) controller.abort();
-  };
+  const broker = new MyMemoryBroker(async () => {
+    const stored = await browser.storage.local.get(SETTINGS_KEY);
+    const settings = readSettings(stored[SETTINGS_KEY]);
+    return settings.enabled && settings.experimentalDaily && settings.remoteMyMemory &&
+      await browser.permissions.contains(consent);
+  });
+
   // Losing permission or turning the feature off aborts active HTTP work.
-  browser.permissions.onRemoved.addListener(abortRemote);
+  browser.permissions.onRemoved.addListener(() => broker.revoke());
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !(SETTINGS_KEY in changes)) return;
     const settings = readSettings(changes[SETTINGS_KEY]?.newValue);
-    if (!settings.enabled || !settings.experimentalDaily || !settings.remoteMyMemory) abortRemote();
+    if (!settings.enabled || !settings.experimentalDaily || !settings.remoteMyMemory) broker.revoke();
   });
 
   browser.runtime.onConnect.addListener((port) => {
     if (port.name !== MYMEMORY_PORT) return;
-    const sender = port.sender;
-    try {
-      const url = new URL(sender?.url ?? "");
-      if (sender?.id !== browser.runtime.id || sender.frameId !== 0 ||
-          url.origin !== "https://krillion.io" || url.pathname !== "/") {
-        port.disconnect();
-        return;
-      }
-    } catch {
+    if (!isDailySender(port.sender, browser.runtime.id)) {
       port.disconnect();
       return;
     }
@@ -45,34 +40,11 @@ export default defineBackground(() => {
     port.onMessage.addListener((message: unknown) => {
       if (used || !connected) return;
       used = true;
-      if (typeof message !== "object" || message === null || !("text" in message) ||
-          !validRemoteDraft(message.text) || active.size > 0) {
+      if (typeof message !== "object" || message === null || !("text" in message)) {
         reply(null);
         return;
       }
-      const text = message.text;
-      active.add(controller);
-      void (async () => {
-        try {
-          const stored = await browser.storage.local.get(SETTINGS_KEY);
-          const settings = readSettings(stored[SETTINGS_KEY]);
-          if (!settings.enabled || !settings.experimentalDaily || !settings.remoteMyMemory ||
-              !await browser.permissions.contains(consent) || controller.signal.aborted ||
-              !budget.allow(text)) {
-            reply(null);
-            return;
-          }
-          // Independent backstop if the content script disappears or a
-          // transport fault prevents the failover controller from cancelling.
-          const deadline = AbortSignal.any([controller.signal, AbortSignal.timeout(800)]);
-          const result = await fetchMyMemory(text, deadline);
-          reply(deadline.aborted ? null : result);
-        } catch {
-          reply(null);
-        } finally {
-          active.delete(controller);
-        }
-      })();
+      void broker.request(message.text, controller.signal).then(reply, () => reply(null));
     });
   });
 

@@ -33,3 +33,5 @@ This is a development candidate, not an announced or store-published release. Re
 - Align the Chrome store credential name with repository configuration; keep identifiers out of public code. Remove invalid direct-QEMU library preflight while retaining emulator startup validation.
 
 - Fix Android CI AVD discovery by using one explicitly scoped directory and validating the SDK launcher sees the created virtual device before starting it.
+
+- Add an optional documented MyMemory network fallback, no account/key required: explicit per-provider consent, optional exact host and Gecko data permission, fixed background API boundary, bounded response/quota/cache, cancellation, provider attribution and no gameplay traffic. Default remains local-only. Add parser and broker tests; actual live provider and physical Android acceptance pending.
