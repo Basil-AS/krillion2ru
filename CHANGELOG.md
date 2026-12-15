@@ -41,3 +41,5 @@ This is a development candidate, not an announced or store-published release. Re
 - Restrict remote transfer to the currently trusted user-entered draft in the visible Daily tab; add a browser integration fixture exercising the actual message/broker/cache flow with an isolated synthetic provider.
 
 - Cancel pending draft work when the tab is hidden and revalidate trusted input/visibility immediately before remote fallback; handle permission API errors and close oversized response bodies. Resolve release-preflight lint warnings and document the standalone Bergamot package and model-registry/licensing verification needs.
+
+- Replace repeated fragile custom AVD provisioning with pinned Android Emulator Runner v2.38.0; retain actual Android Gecko acceptance, APK provenance and isolated fixture testing.
