@@ -1,4 +1,5 @@
 import { browser } from "wxt/browser";
+import { DailyLocalizer } from "../src/adapters/krillion/daily";
 import { NavigationLocalizer } from "../src/adapters/krillion/navigation";
 import { readSettings, SETTINGS_KEY } from "../src/core/settings";
 
@@ -7,11 +8,16 @@ export default defineContentScript({
   runAt: "document_start",
   main(ctx) {
     const localizer = new NavigationLocalizer(document);
+    const daily = new DailyLocalizer(document);
+    const refresh = () => { localizer.refresh(); daily.refresh(); };
     let revision = 0;
     let disposed = false;
 
     const apply = (value: unknown) => {
-      if (!disposed) localizer.setEnabled(readSettings(value).enabled);
+      if (disposed) return;
+      const settings = readSettings(value);
+      localizer.setEnabled(settings.enabled);
+      daily.setEnabled(settings.enabled && settings.experimentalDaily);
     };
 
     const onChanged: Parameters<typeof browser.storage.onChanged.addListener>[0] =
@@ -32,15 +38,16 @@ export default defineContentScript({
       },
     );
 
-    ctx.addEventListener(document, "DOMContentLoaded", () => localizer.refresh());
-    ctx.addEventListener(window, "wxt:locationchange", () => localizer.refresh());
+    ctx.addEventListener(document, "DOMContentLoaded", refresh);
+    ctx.addEventListener(window, "wxt:locationchange", refresh);
     ctx.addEventListener(document, "visibilitychange", () => {
-      if (!document.hidden) localizer.refresh();
+      if (!document.hidden) refresh();
     });
     ctx.onInvalidated(() => {
       disposed = true;
       browser.storage.onChanged.removeListener(onChanged);
       localizer.stop();
+      daily.stop();
     });
   },
 });

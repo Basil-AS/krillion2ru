@@ -3,11 +3,13 @@ export const SETTINGS_KEY = "krillion2ru.settings.v1";
 export type Settings = Readonly<{
   schemaVersion: 1;
   enabled: boolean;
+  experimentalDaily: boolean;
 }>;
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
   schemaVersion: 1,
   enabled: true,
+  experimentalDaily: false,
 });
 
 export function readSettings(value: unknown): Settings {
@@ -21,5 +23,9 @@ export function readSettings(value: unknown): Settings {
   ) {
     return DEFAULT_SETTINGS;
   }
-  return { schemaVersion: 1, enabled: value.enabled };
+  return {
+    schemaVersion: 1,
+    enabled: value.enabled,
+    experimentalDaily: "experimentalDaily" in value && value.experimentalDaily === true,
+  };
 }

@@ -8,7 +8,11 @@ describe("settings", () => {
     }
   });
   it("preserves an explicit disabled state", () => {
-    expect(readSettings({ schemaVersion: 1, enabled: false })).toEqual({ schemaVersion: 1, enabled: false });
+    expect(readSettings({ schemaVersion: 1, enabled: false })).toEqual({ schemaVersion: 1, enabled: false, experimentalDaily: false });
+  });
+  it("requires explicit opt-in for the experimental adapter", () => {
+    expect(readSettings({ schemaVersion: 1, enabled: true, experimentalDaily: true }).experimentalDaily).toBe(true);
+    expect(readSettings({ schemaVersion: 1, enabled: true, experimentalDaily: "true" }).experimentalDaily).toBe(false);
   });
   it("drops unknown fields", () => {
     expect(readSettings({ schemaVersion: 1, enabled: true, unknown: "ignored" })).toEqual(DEFAULT_SETTINGS);
