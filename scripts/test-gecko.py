@@ -22,6 +22,7 @@ from urllib.request import build_opener, ProxyHandler, Request
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = (ROOT / "tests/fixtures/navigation.html").read_bytes()
+DAILY_FIXTURE = (ROOT / "tests/fixtures/daily.html").read_bytes()
 BUILD = ROOT / ".output/firefox-mv3"
 UUID = "00000000-0000-4000-8000-000000000001"
 OPENER = build_opener(ProxyHandler({}))
@@ -32,12 +33,13 @@ class FixtureHandler(BaseHTTPRequestHandler):
         if self.headers.get("Host", "").split(":")[0] != "krillion.io":
             self.send_error(404)
             return
+        fixture = DAILY_FIXTURE if self.path == "/?fixture=daily" else FIXTURE
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(FIXTURE)))
+        self.send_header("Content-Length", str(len(fixture)))
         self.end_headers()
-        self.wfile.write(FIXTURE)
+        self.wfile.write(fixture)
 
     def log_message(self, *_):
         pass
@@ -216,6 +218,42 @@ def main():
                 expect_text("#new-archive", "Архив")
                 assert execute("return document.querySelector('#answer').value") == "Example"
                 print("PASS: native input/control, exact localization, remount, opt-out, eligibility restoration")
+
+                call("POST", session + "/window", {"handle": new})
+                wait_for(lambda: execute("return document.querySelector('#experimental-daily')?.disabled === false"),
+                         "Daily preference unavailable")
+                execute("document.querySelector('#experimental-daily').click()")
+                wait_for(lambda: execute("return document.querySelector('#experimental-daily').checked && !document.querySelector('#experimental-daily').disabled"),
+                         "Daily preference not saved")
+                call("POST", session + "/window", {"handle": game})
+                visit(f"https://krillion.io:{server.server_port}/?fixture=daily")
+                assert execute("return document.title") == "Synthetic daily fixture"
+                expect_text(".prompt", "Назовите фильм с женщиной в главной роли (не менее 2,000 голосов на IMDb)")
+                execute("""
+                  const input = document.querySelector('.ds-input');
+                  input.value = 'Храбрая сердцем';
+                  input.dispatchEvent(new Event('input', {bubbles:true}));
+                """)
+                selector = "[data-kr2-daily] button:nth-of-type(2)"
+                expect_text(selector, "Использовать: Brave")
+                assert execute("return document.querySelector('.ds-input').value") == "Храбрая сердцем"
+                execute("document.querySelector(arguments[0]).click()", selector)
+                assert execute("return document.querySelector('.ds-input').value") == "Храбрая сердцем"
+                element = call("POST", session + "/element", {"using": "css selector", "value": selector})
+                element_id = element["element-6066-11e4-a52e-4f735466cecf"]
+                call("POST", session + "/element/" + element_id + "/click", {})
+                assert execute("return document.querySelector('.ds-input').value") == "Brave"
+                assert execute("return document.querySelector('.ds-dive-btn').dataset.count || null") is None
+                expect_text("#clock", "20")
+                execute("document.querySelector('.prompt').textContent = 'Name a country that ends in X'")
+                expect_text(".prompt", "Name a country that ends in X")
+                call("POST", session + "/window", {"handle": new})
+                execute("document.querySelector('#experimental-daily').click()")
+                wait_for(lambda: execute("return !document.querySelector('#experimental-daily').checked && !document.querySelector('#experimental-daily').disabled"),
+                         "Daily opt-out not saved")
+                call("POST", session + "/window", {"handle": game})
+                wait_for(lambda: execute("return !document.querySelector('[data-kr2-daily]')"), "Daily controls not removed")
+                print("PASS: experimental Daily template, explicit trusted insert, unknown constraint, no submission, opt-out")
             finally:
                 if session:
                     try:

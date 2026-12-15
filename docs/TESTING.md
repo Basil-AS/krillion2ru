@@ -37,3 +37,7 @@ Release gates: all P0 regression cases pass, required CI checks green, no known 
 ## Android emulator fixture
 
 The Android CI job provisions an isolated API 35 x86_64 emulator and installs a fixed official Firefox build. The installed production extension is tested against the same local synthetic fixture via ADB and geckodriver, not mobile viewport simulation. It verifies install, exact localization, native controls, remount and settings if the complete test succeeds. No physical-device, keyboard/IME lifecycle, live game or AMO availability claim follows from this smoke test. Use a disposable emulator only; a separately authorized physical-device acceptance session is still needed before stable release. Do not clear or modify a personal browser profile for automated testing.
+
+## Experimental Daily fixture
+
+The independently authored tests/fixtures/daily.html is exercised by installed Chromium and Gecko tests. It checks opt-in, full template translation with the numeric qualifier, explicit user insertion without native submission, preservation of unknown restrictions and original drafts, and opt-out. Chromium additionally tests original-text access, ambiguity, IME, same-node re-render, synthetic click rejection, native submit count, unchanged timer and absence of additional game requests. Unit tests cover normalization collisions, category/year and unknown input. These are fixture acceptance checks, not live Krillion or full React submission compatibility.

@@ -18,3 +18,9 @@ This is a development candidate, not an announced or store-published release. Re
 - Add a dedicated actual Firefox Android emulator CI lane using the production Gecko package and a fixed official Firefox APK. Compatibility remains unverified until the job passes; a physical-device run is still required for stable release.
 
 - Fix Android CI provisioning: install platform-tools and the emulator explicitly and configure PATH; verify the fixed test APK digest.
+
+### Local Daily vertical slice
+
+- Add opt-in candidate Daily DOM adapter with scoped lifecycle, reversible full-template question localization and an accessible original-text control.
+- Add independent local contextual entity index with exact matching, year disambiguation, Unicode normalization and provenance. Only explicit user insertion; no automatic native submit, no external translation or game requests.
+- Add unit and installed Chromium/Gecko synthetic coverage for constraints, ambiguity, draft/IME, stale round, opt-in and safe restoration. Actual live Krillion compatibility and Android runtime acceptance remain open.

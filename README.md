@@ -2,7 +2,7 @@
 
 Independent, local-first browser extension for Russian localization of Krillion. Not affiliated with the game publisher.
 
-**Status:** 0.1.0-alpha.1 bootstrap candidate in development; no published release or store listing. Initial functionality is limited to exact navigation labels and local settings.
+**Status:** 0.1.0-alpha.1 bootstrap candidate in development; no published release or store listing. Initial functionality covers exact navigation labels, local settings and an opt-in experimental Daily DOM adapter with a small independent local phrase/entity catalog.
 
 ## Цель
 
@@ -46,8 +46,8 @@ pnpm run check:manifests
 pnpm run lint:firefox
 ```
 
-Для Android-разработки: `pnpm run dev:android` с установленными ADB и Firefox Android. Это не заменяет проверку установленной production-сборки. Сборка не переводит вопросы или ответы, не изменяет таймер, не обращается к игровым API и не передаёт данные третьим сторонам. Кандидат совместимости Gecko 140/Android 142 требует проверки на реальных версиях. Граф зависимостей зафиксирован в pnpm-lock.yaml; CI использует только frozen install. ZIP-пакеты Chrome/Firefox, архив исходников и SHA-256 публикуются как артефакты успешных CI-сборок.
+Для Android-разработки: `pnpm run dev:android` с установленными ADB и Firefox Android. Это не заменяет проверку установленной production-сборки. Экспериментальный режим Daily Dive включается в настройках отдельно: поддерживаемые вопросы локализуются, известное название можно явно перенести в штатное поле. Это ограниченный локальный каталог, а не универсальный переводчик. Сборка не изменяет таймер, не отправляет ответы автоматически, не обращается к игровым API и не передаёт данные третьим сторонам. Кандидат совместимости Gecko 140/Android 142 требует проверки на реальных версиях. Граф зависимостей зафиксирован в pnpm-lock.yaml; CI использует только frozen install. ZIP-пакеты Chrome/Firefox, архив исходников и SHA-256 публикуются как артефакты успешных CI-сборок.
 
-Каркас игрового состояния и проверка кандидатных форматов Daily/verdict реализованы отдельно и покрываются модульными тестами; они ещё не подключены к текущему игровому интерфейсу. Для проверки установленного desktop Firefox: `pnpm run build:firefox && pnpm run test:gecko` (требуются Firefox, geckodriver, Python 3 и openssl). Тест использует только локальную синтетическую HTTPS-страницу, не настоящую игру.
+Ядро игрового состояния подключено к экспериментальному DOM-адаптеру Daily; кандидатные сетевые парсеры пока независимы. Текущие селекторы и API оригинальной игры ещё требуют живой проверки. Для проверки установленного desktop Firefox: `pnpm run build:firefox && pnpm run test:gecko` (требуются Firefox, geckodriver, Python 3 и openssl). Тест использует только локальную синтетическую HTTPS-страницу, не настоящую игру.
 
 Android CI: отдельный `Firefox Android smoke` запускает настоящий Firefox на одноразовом эмуляторе Android API 35. Локальный сценарий `python3 scripts/test-gecko.py --android-device emulator-5554` предназначен исключительно для выделенного эмулятора с установленным официальным Firefox, ADB и собранным Gecko-пакетом. Не используйте личный профиль/устройство. Успешный результат подтверждается конкретным запуском Actions, а не наличием workflow.
