@@ -21,6 +21,13 @@ command -v adb >/dev/null
 adb version
 adb start-server
 test -x "$ANDROID_HOME/emulator/emulator"
+# Report missing dynamic libraries before entering the boot loop.
+qemu="$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+test -x "$qemu"
+if ldd "$qemu" | grep 'not found'; then
+  echo "Emulator runtime libraries are missing" >&2
+  exit 1
+fi
 "$ANDROID_HOME/emulator/emulator" -version
 "$ANDROID_HOME/emulator/emulator" -accel-check
 printf 'no\n' | "$AVDMANAGER" create avd --name kr2-ci --package "$IMAGE" --force

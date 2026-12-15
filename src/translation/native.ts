@@ -85,7 +85,11 @@ function cleanResult(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 1024) return null;
   const text = value.trim();
   // Do not present an untranslated Cyrillic value as a ready English answer.
-  if (!text || !/[A-Za-z]/u.test(text) || /[\u0400-\u04ff\u0000-\u001f\u007f]/u.test(text)) return null;
+  if (!text || !/[A-Za-z]/u.test(text) || /[\u0400-\u04ff]/u.test(text)) return null;
+  for (const character of text) {
+    const code = character.charCodeAt(0);
+    if (code < 32 || code === 127) return null;
+  }
   return text;
 }
 

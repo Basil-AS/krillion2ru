@@ -51,7 +51,7 @@ describe("native translation", () => {
     expect(f.translate).toHaveBeenCalledTimes(2);
     vi.setSystemTime(Date.now() + 600_001);
     expect(native.cached("пример", "q1")).toBeNull();
-    for (let i = 0; i < 65; i++) await native.translate("текст " + i, "q", signal());
+    for (let i = 0; i < 65; i++) await native.translate(`текст ${i}`, "q", signal());
     expect(native.cached("текст 0", "q")).toBeNull();
     expect(native.cached("текст 64", "q")).toBe("example");
     native.reset();

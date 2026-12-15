@@ -32,6 +32,6 @@ export function translateQuestion(source: string): QuestionTranslation | null {
   const votes = /^(.*?) \((\d{1,3}(?:,\d{3})+|\d{1,9})\+ imdb votes\)$/.exec(stem);
   if (!votes) return null;
   const base = SIMPLE.get(votes[1] ?? "");
-  if (!base || base.category !== "film" || !votes[2]) return null;
-  return { text: base.text + " (не менее " + votes[2] + " голосов на IMDb)" + punctuation, category: "film" };
+  if (base?.category !== "film" || !votes[2]) return null;
+  return { text: `${base.text} (не менее ${votes[2]} голосов на IMDb)${punctuation}`, category: "film" };
 }

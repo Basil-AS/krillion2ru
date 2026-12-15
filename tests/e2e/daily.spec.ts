@@ -8,7 +8,7 @@ const extensionPath = path.resolve(".output/chrome-mv3");
 test("local Daily is opt-in, preserves restrictions and never submits implicitly", async () => {
   const context = await chromium.launchPersistentContext("", {
     channel: "chromium", headless: true,
-    args: ["--disable-extensions-except=" + extensionPath, "--load-extension=" + extensionPath],
+    args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
   });
   try {
     const requests: string[] = [];
@@ -27,7 +27,7 @@ test("local Daily is opt-in, preserves restrictions and never submits implicitly
 
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
     const popup = await context.newPage();
-    await popup.goto("chrome-extension://" + new URL(worker.url()).host + "/popup.html");
+    await popup.goto(`chrome-extension://${new URL(worker.url()).host}/popup.html`);
     const experimental = popup.getByRole("checkbox", { name: "Экспериментальный перевод Daily Dive" });
     await expect(experimental).not.toBeChecked();
     await experimental.check();
@@ -74,7 +74,7 @@ test("local Daily is opt-in, preserves restrictions and never submits implicitly
 
     await prompt.evaluate((element) => { element.textContent = "Name a film"; });
     await expect(prompt).toHaveText("Назовите фильм");
-    await prompt.evaluate((element) => { element.firstChild!.nodeValue = "Name a film"; });
+    await prompt.evaluate((element) => { if (element.firstChild) element.firstChild.nodeValue = "Name a film"; });
     await expect(prompt).toHaveText("Назовите фильм");
     await experimental.uncheck();
     await expect(prompt).toHaveText("Name a film");

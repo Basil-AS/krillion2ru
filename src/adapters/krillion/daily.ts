@@ -358,7 +358,7 @@ export class DailyLocalizer {
   private renderDraft(equivalent: string | null, message: string): void {
     if (!this.preview || !this.status || !this.panel) return;
     show(this.preview, equivalent !== null);
-    const label = equivalent === null ? "" : (this.machinePreview ? "Машинный перевод: " : "Использовать: ") + equivalent;
+    const label = equivalent === null ? "" : `${this.machinePreview ? "Машинный перевод: " : "Использовать: "}${equivalent}`;
     if (this.preview.textContent !== label) this.preview.textContent = label;
     show(this.status, !!message);
     if (this.status.textContent !== message) this.status.textContent = message;

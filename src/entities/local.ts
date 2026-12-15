@@ -36,7 +36,7 @@ export class LocalEntityIndex {
 
   constructor(records: readonly EntityRecord[]) {
     for (const record of records) {
-      const key = record.category + ":" + normalize(record.ru);
+      const key = `${record.category}:${normalize(record.ru)}`;
       const candidates = this.entries.get(key) ?? [];
       candidates.push({ ...record });
       this.entries.set(key, candidates);
@@ -58,14 +58,14 @@ export class LocalEntityIndex {
     } else if (category === "language") {
       label = label.replace(/ язык$/u, "");
     }
-    const records = (this.entries.get(category + ":" + label) ?? [])
+    const records = (this.entries.get(`${category}:${label}`) ?? [])
       .filter((record) => year === undefined || record.year === year);
     if (records.length > 1) return { kind: "ambiguous" };
     const record = records[0];
     if (!record) return { kind: "unavailable" };
     // Retain a year explicitly supplied by the user; native acceptance
     // remains entirely up to the game's normal submission mechanism.
-    return { kind: "ready", equivalent: year === undefined ? record.en : record.en + " (" + year + ")" };
+    return { kind: "ready", equivalent: year === undefined ? record.en : `${record.en} (${year})` };
   }
 }
 
