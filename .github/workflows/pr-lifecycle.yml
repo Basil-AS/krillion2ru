@@ -1,0 +1,56 @@
+name: PR lifecycle
+on:
+  pull_request:
+    branches: [develop, master]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+concurrency:
+  group: pr-lifecycle-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  issue-link:
+    name: Linked open issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Validate PR issue reference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.request, urllib.error
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+              pr = json.load(f)["pull_request"]
+          refs = sorted(set(re.findall(
+              r"(?im)^[ \t]*(?:refs?|closes|fixes|resolves)[ \t]+#([1-9][0-9]*)\b",
+              pr.get("body") or "",
+          )))
+          if not refs or len(refs) > 25:
+              sys.exit("Link 1-25 issues using a standalone Refs #N or Closes #N line.")
+          repo = os.environ["GITHUB_REPOSITORY"]
+          api = os.environ["GITHUB_API_URL"].rstrip("/")
+          valid = []
+          for number in refs:
+              request = urllib.request.Request(
+                  f"{api}/repos/{repo}/issues/{number}",
+                  headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                           "Accept": "application/vnd.github+json"},
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=10) as response:
+                      item = json.load(response)
+              except urllib.error.HTTPError as error:
+                  if error.code == 404:
+                      sys.exit(f"Issue #{number} not found in this repository.")
+                  raise
+              if "pull_request" in item:
+                  sys.exit(f"#{number} is a pull request, not an issue.")
+              if item.get("state") == "open":
+                  valid.append(number)
+          if not valid:
+              sys.exit("At least one referenced issue must be open before merge.")
+          print("Validated open issue references: " + ", ".join("#" + n for n in valid))
+          PY

@@ -8,6 +8,20 @@ Default branch is master (stable). develop is integration. feature/* and fix/* s
 
 Repository owner must enable branch rulesets for master/develop: PR required, passing named CI checks, no force push/deletion, conversation resolution, review as appropriate for maintainer count. Restrict release environments to protected stable refs/tags and authorized maintainers. Do not bypass missing reviews or require impossible self-approval. Tag only a reviewed commit; validate tag ancestry in master. Secrets never available to PR/fork jobs.
 
+## Mandatory issue-to-release lifecycle
+
+1. Open or reuse a GitHub Issue before starting work. Define acceptance criteria, scope, dependencies and applicable tests. Use labels and milestones as appropriate; update the issue instead of creating duplicates.
+2. Use one short-lived branch per coherent change, named feature/<issue>-<topic>, fix/<issue>-<topic>, release/<version> or hotfix/<issue>-<topic>. Only master and develop are permanent. Reuse an existing open branch/PR for follow-up fixes to that same task.
+3. Every PR must link at least one open issue in this repository using a standalone line such as `Refs #2` or `Closes #2`. Include the actual commands, test results, artifacts and known limits. Automated dependency PRs also need an appropriate issue reference before merging. Do not equate opening an issue or PR with completing implementation.
+4. GitHub Actions must run all applicable tests, builds, security/permission and release checks. Failed, missing, cancelled or skipped required checks block merge. Review the diff, verification evidence and CI for the exact head revision; honor any required reviews. Re-run after new commits.
+5. Merge via PR only. Close completed issues with verified acceptance evidence; partial work keeps the issue open. GitHub closing keywords targeting develop may not auto-close because master is the default branch: explicitly close completed issues after verified integration, and link their eventual release. Do not close unfinished epics.
+6. Delete the merged temporary head branch, after checking that no other open PR or unmerged work depends on it. For release/hotfix work, synchronize master back into develop through a PR; the merged temporary head can be deleted when no longer needed. Never delete master/develop or unmerged work. Verify the branch list after cleanup. Do not create a separate branch simply to record cleanup.
+7. For releases, follow the version, tag, artifact, store approval and back-merge gates below. Link the release, CI run, related PRs and resolved issues. Failures produce a tracked issue rather than a silent workaround.
+
+Enable the native GitHub setting **Automatically delete head branches** in Settings > General > Pull Requests. It is preferred over a privileged cleanup workflow. Confirm it is enabled before relying on it; if GitHub does not remove a merged head (for example it has dependent PRs), resolve dependencies and use the native Delete branch action. The repository administration setting and branch deletion are not writable through every connector; record any limitation and do not claim deletion without verification.
+
+The PR lifecycle check validates issue references using read-only GitHub API calls. Make its named check required on both permanent branches using rulesets; the workflow by itself is not branch protection.
+
 ## CI gates (implementation PRs)
 
 - Dependency install with pinned Node/pnpm and committed lockfile, frozen install; latest compatible stable dependencies via reviewed updates, no floating latest in release. Renovate after configuration (or Dependabot instead, never duplicate bots for same packages).
