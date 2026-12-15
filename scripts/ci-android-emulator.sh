@@ -21,13 +21,10 @@ command -v adb >/dev/null
 adb version
 adb start-server
 test -x "$ANDROID_HOME/emulator/emulator"
-# Report missing dynamic libraries before entering the boot loop.
-qemu="$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64"
-test -x "$qemu"
-if ldd "$qemu" | grep 'not found'; then
-  echo "Emulator runtime libraries are missing" >&2
-  exit 1
-fi
+# Invoke the SDK launcher, which configures its bundled Qt/QEMU libraries.
+# A direct ldd of QEMU without that environment reports false missing libs.
+# Host dependencies are installed by the workflow; actual launch diagnostics
+# and process liveness remain mandatory below.
 "$ANDROID_HOME/emulator/emulator" -version
 "$ANDROID_HOME/emulator/emulator" -accel-check
 printf 'no\n' | "$AVDMANAGER" create avd --name kr2-ci --package "$IMAGE" --force

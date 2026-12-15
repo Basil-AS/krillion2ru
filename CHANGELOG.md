@@ -28,3 +28,6 @@ This is a development candidate, not an announced or store-published release. Re
 - Harden Android cold boot: supported software rendering, explicit ADB server startup and acceleration check, process liveness and bounded readiness checks, and startup diagnostics on failure.
 
 - Add an optional browser-native RU→EN translation path behind explicit model preparation. Exact entity matches and ambiguity take priority, cache hits are immediate, fresh inference is coalesced and bounded, stale results are discarded, and the per-tab cache is cleared on opt-out. Machine results require explicit insertion and native submission remains untouched. Real browser model availability is not yet certified.
+
+- Route generic native translation through a consent-aware bounded failover contract, with sequential fallback, circuit breaking and unfinished-call isolation. Add simulated provider fault tests. Disable only the experimental adapter on unexpected refresh/draft failures. Firefox Bergamot offline integration is planned, not shipped in this slice.
+- Align the Chrome store credential name with repository configuration; keep identifiers out of public code. Remove invalid direct-QEMU library preflight while retaining emulator startup validation.

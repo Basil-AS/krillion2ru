@@ -96,6 +96,25 @@ describe("native translation", () => {
     expect(f.translate.mock.calls[0]?.[1].signal.aborted).toBe(true);
     native.reset();
   });
+  it("does not accumulate work on a model that ignores cancellation", async () => {
+    vi.useFakeTimers();
+    const f = fake();
+    let complete: ((value: string) => void) | undefined;
+    f.translate.mockImplementationOnce(() => new Promise((resolve) => { complete = resolve; }));
+    const native = new NativeAnswerTranslator(f.factory);
+    await native.prepare();
+    const pending = native.translate("пример", "q", signal());
+    await vi.advanceTimersByTimeAsync(800);
+    expect(await pending).toBeNull();
+    expect(await native.translate("другой", "q", signal())).toBeNull();
+    expect(f.translate).toHaveBeenCalledTimes(1);
+    complete?.("late");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(await native.translate("другой", "q", signal())).toBe("example");
+    expect(native.cached("пример", "q")).toBeNull();
+    native.reset();
+  });
   it("destroys an instance created after opt-out", async () => {
     const f = fake();
     let complete: ((value: NativeInstance) => void) | undefined;

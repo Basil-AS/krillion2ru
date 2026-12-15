@@ -70,6 +70,7 @@ export class DailyLocalizer {
   }]);
   private readonly roots = new Map<Element, MutationObserver>();
   private enabled = false;
+  private faulted = false;
   private observer?: MutationObserver;
   private listeners?: AbortController;
   private active: Surface | null = null;
@@ -91,11 +92,12 @@ export class DailyLocalizer {
   constructor(private readonly doc: Document) {}
 
   setEnabled(enabled: boolean): void {
-    if (enabled === this.enabled) return;
     if (!enabled) {
+      this.faulted = false;
       this.stop();
       return;
     }
+    if (this.enabled || this.faulted) return;
     this.enabled = true;
     this.observer = new MutationObserver((records) => {
       for (const record of records) {
@@ -162,9 +164,31 @@ export class DailyLocalizer {
   }
 
   refresh(): void {
-    if (!this.enabled) return;
+    if (!this.enabled || this.faulted) return;
+    try {
+      this.refreshUnsafe();
+    } catch {
+      this.failOpen();
+    }
+  }
+
+  private failOpen(): void {
+    // Fault isolation: stop only the experimental adapter until explicitly
+    // disabled and enabled again. Never interrupt the site's own event path.
+    this.faulted = true;
+    try {
+      this.stop();
+    } catch {
+      this.enabled = false;
+    }
+  }
+
+  private refreshUnsafe(): void {
     const onDaily = this.doc.location.pathname === "/";
-    if (!onDaily && this.native.status !== "idle" && this.native.status !== "unsupported") this.native.reset();
+    if (!onDaily && this.native.status !== "idle" && this.native.status !== "unsupported") {
+      this.native.reset();
+      this.failover.reset();
+    }
     const candidates = onDaily ? [...this.doc.querySelectorAll(CARD)] : [];
     // A changed/malformed page must not turn this into a whole-page scanner.
     const cards = candidates.length <= 8 ? candidates : [];
@@ -299,6 +323,15 @@ export class DailyLocalizer {
   }
 
   private resolveDraft(retryUnavailable = false): void {
+    if (!this.enabled || this.faulted) return;
+    try {
+      this.resolveDraftUnsafe(retryUnavailable);
+    } catch {
+      this.failOpen();
+    }
+  }
+
+  private resolveDraftUnsafe(retryUnavailable: boolean): void {
     const surface = this.active;
     if (!surface || !this.preview || !this.status) return;
     const raw = this.change?.node === surface.label && this.change.translated === surface.label.data

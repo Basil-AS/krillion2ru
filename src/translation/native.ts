@@ -97,6 +97,7 @@ export class NativeAnswerTranslator {
   private instance?: NativeInstance;
   private lifetime?: AbortController;
   private setup?: Promise<boolean>;
+  private inference?: symbol;
   private failed = false;
   private readonly cache = new Map<string, CacheEntry>();
 
@@ -160,8 +161,20 @@ export class NativeAnswerTranslator {
     // The question is only a local cache discriminator, not sent to any
     // translator. This is general MT, not authoritative entity resolution.
     const combined = AbortSignal.any([signal, lifetime.signal]);
-    const value = await within(combined, REQUEST_TIMEOUT,
-      (requestSignal) => instance.translate(text, { signal: requestSignal }));
+    if (combined.aborted || this.inference) return null;
+    const token = Symbol("inference");
+    this.inference = token;
+    const release = () => { if (this.inference === token) this.inference = undefined; };
+    const value = await within(combined, REQUEST_TIMEOUT, (requestSignal) => {
+      // The outer deadline can finish before the real model call does.
+      // Keep that model occupied until it settles; never accumulate work.
+      try {
+        return Promise.resolve(instance.translate(text, { signal: requestSignal })).finally(release);
+      } catch {
+        release();
+        return Promise.resolve("");
+      }
+    });
     if (combined.aborted || this.instance !== instance) return null;
     const result = cleanResult(value);
     if (result === null) return null;
@@ -180,6 +193,7 @@ export class NativeAnswerTranslator {
     const instance = this.instance;
     this.instance = undefined;
     this.setup = undefined;
+    this.inference = undefined;
     this.cache.clear();
     this.failed = false;
     this.lifetime?.abort();
