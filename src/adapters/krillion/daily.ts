@@ -73,8 +73,10 @@ export class DailyLocalizer {
     translate: (request, signal) => this.native.translate(request.text, request.question, signal),
   }, {
     id: MYMEMORY_ID, privacy: "remote",
-    ready: () => this.remoteEnabled,
-    translate: (request, signal) => this.remote.translate(request.text, request.question, signal),
+    ready: () => this.remoteEnabled && !this.doc.hidden,
+    translate: (request, signal) => this.canRemote(request.text)
+      ? this.remote.translate(request.text, request.question, signal)
+      : Promise.resolve(null),
   }]);
   private readonly roots = new Map<Element, MutationObserver>();
   private enabled = false;
@@ -100,6 +102,17 @@ export class DailyLocalizer {
   private round = 0;
 
   constructor(private readonly doc: Document) {}
+
+  suspend(): void {
+    if (!this.enabled || this.faulted) return;
+    try {
+      // Cancel work for the hidden tab, retaining the actual user's input.
+      this.state.setDraft("", this.composing);
+      this.renderDraft(null, "");
+    } catch {
+      this.failOpen();
+    }
+  }
 
   setRemoteEnabled(enabled: boolean): void {
     if (enabled === this.remoteEnabled) return;

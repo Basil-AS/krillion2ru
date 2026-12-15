@@ -59,7 +59,10 @@ export function parseMyMemory(value: unknown): string | null {
 
 async function boundedJSON(response: Response, signal: AbortSignal): Promise<unknown> {
   const size = Number(response.headers.get("content-length"));
-  if (size > MAX_RESPONSE || !response.body) return null;
+  if (size > MAX_RESPONSE || !response.body) {
+    try { await response.body?.cancel(); } catch { /* already closed */ }
+    return null;
+  }
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let bytes = 0;

@@ -25,7 +25,7 @@ test("AMO authenticates with a short-lived JWT and no listing mutation", async (
     assert.equal(parse(header).alg, "HS256");
     assert.equal(parse(claims).iss, amo.AMO_JWT_ISSUER);
     assert.equal(parse(claims).exp - parse(claims).iat, 60);
-    assert.equal(signature, createHmac("sha256", amo.AMO_JWT_SECRET).update(header + "." + claims).digest("base64url"));
+    assert.equal(signature, createHmac("sha256", amo.AMO_JWT_SECRET).update(`${header}.${claims}`).digest("base64url"));
     return new Response("{}", { status: 200 });
   }, now);
   assert.deepEqual(result, { credentials: true, listing: "not-configured" });
@@ -55,10 +55,10 @@ test("Chrome uses signed read-only assertion, fixed Google URLs and GET fetchSta
       assert.equal(parse(claims).scope, "https://www.googleapis.com/auth/chromewebstore.readonly");
       assert.equal(parse(claims).aud, url);
       assert.equal(parse(claims).exp - parse(claims).iat, 600);
-      assert.ok(verify("RSA-SHA256", Buffer.from(header + "." + claims), publicKey, Buffer.from(signature, "base64url")));
+      assert.ok(verify("RSA-SHA256", Buffer.from(`${header}.${claims}`), publicKey, Buffer.from(signature, "base64url")));
       return Response.json({ access_token: "fixture-token", token_type: "Bearer" });
     }
-    assert.equal(url, "https://chromewebstore.googleapis.com/v2/publishers/" + publisher + "/items/" + item + ":fetchStatus");
+    assert.equal(url, `https://chromewebstore.googleapis.com/v2/publishers/${publisher}/items/${item}:fetchStatus`);
     assert.equal(options.method, "GET");
     assert.equal(options.headers.Authorization, "Bearer fixture-token");
     return Response.json({});

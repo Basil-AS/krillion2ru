@@ -104,7 +104,16 @@ export async function mountSettings(): Promise<void> {
     // Call directly from the user gesture, before any asynchronous storage
     // access. Firefox requests the optional data and host consent together.
     busy = true;
-    const pending = browser.permissions.request(consent);
+    let pending: Promise<boolean>;
+    try {
+      pending = browser.permissions.request(consent);
+    } catch {
+      busy = false;
+      remoteGranted = false;
+      status.textContent = "Разрешение на сетевой перевод недоступно";
+      render();
+      return;
+    }
     render();
     void pending.then((granted) => {
       busy = false;

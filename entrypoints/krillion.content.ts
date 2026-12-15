@@ -43,6 +43,7 @@ export default defineContentScript({
     ctx.addEventListener(window, "wxt:locationchange", refresh);
     ctx.addEventListener(document, "visibilitychange", () => {
       if (!document.hidden) refresh();
+      else daily.suspend();
     });
     ctx.onInvalidated(() => {
       disposed = true;
