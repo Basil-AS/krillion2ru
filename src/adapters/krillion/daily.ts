@@ -1,6 +1,7 @@
-import { GameStateEngine } from "../../core/game-state";
+import { GameStateEngine, type TranslationTicket } from "../../core/game-state";
 import { resolveLocalAnswer } from "../../entities/local";
 import { type Category, translateQuestion } from "../../i18n/questions";
+import { NativeAnswerTranslator } from "../../translation/native";
 
 // Candidate selectors from independent extensions. Not a verified live
 // contract. Only the normal Daily root route with one compatible visible card.
@@ -60,6 +61,7 @@ function containsMatch(node: Node, selector: string): boolean {
 // native one-action handoff has been verified on the live game.
 export class DailyLocalizer {
   private readonly state = new GameStateEngine();
+  private readonly native = new NativeAnswerTranslator();
   private readonly roots = new Map<Element, MutationObserver>();
   private enabled = false;
   private observer?: MutationObserver;
@@ -71,6 +73,8 @@ export class DailyLocalizer {
   private originalButton?: HTMLButtonElement;
   private preview?: HTMLButtonElement;
   private status?: HTMLSpanElement;
+  private nativeButton?: HTMLButtonElement;
+  private machinePreview = false;
   private source = "";
   private category: Category = "general";
   private composing = false;
@@ -153,7 +157,9 @@ export class DailyLocalizer {
 
   refresh(): void {
     if (!this.enabled) return;
-    const candidates = this.doc.location.pathname === "/" ? [...this.doc.querySelectorAll(CARD)] : [];
+    const onDaily = this.doc.location.pathname === "/";
+    if (!onDaily && this.native.status !== "idle" && this.native.status !== "unsupported") this.native.reset();
+    const candidates = onDaily ? [...this.doc.querySelectorAll(CARD)] : [];
     // A changed/malformed page must not turn this into a whole-page scanner.
     const cards = candidates.length <= 8 ? candidates : [];
     this.syncRoots(cards);
@@ -224,7 +230,8 @@ export class DailyLocalizer {
     panel.style.cssText = "font:inherit;font-size:.8em;line-height:1.35;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;align-items:center;gap:.35em .6em";
     const originalButton = this.doc.createElement("button");
     const preview = this.doc.createElement("button");
-    for (const button of [originalButton, preview]) {
+    const nativeButton = this.doc.createElement("button");
+    for (const button of [originalButton, preview, nativeButton]) {
       button.type = "button";
       button.style.cssText = "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:.25em .5em;cursor:pointer";
       show(button, false);
@@ -237,7 +244,20 @@ export class DailyLocalizer {
     const status = this.doc.createElement("span");
     status.setAttribute("role", "status");
     show(status, false);
-    panel.append(originalButton, original, preview, status);
+    nativeButton.title = "Браузер может загрузить языковую модель. Текст переводится средствами браузера, без внешнего API расширения.";
+    panel.append(originalButton, original, preview, status, nativeButton);
+    nativeButton.addEventListener("click", (event) => {
+      if (!event.isTrusted || !this.enabled || !this.active) return;
+      const previous = this.active;
+      this.refresh();
+      if (this.active !== previous || this.native.status === "ready" || this.native.status === "preparing") return;
+      // Direct invocation from this trusted click preserves activation.
+      const task = this.native.prepare();
+      this.resolveDraft();
+      void task.then((ready) => {
+        if (this.enabled && this.doc.location.pathname === "/") this.resolveDraft(ready);
+      });
+    });
     originalButton.addEventListener("click", () => {
       const open = original.hidden;
       show(original, open);
@@ -268,10 +288,11 @@ export class DailyLocalizer {
     this.original = original;
     this.preview = preview;
     this.status = status;
+    this.nativeButton = nativeButton;
     surface.prompt.after(panel);
   }
 
-  private resolveDraft(): void {
+  private resolveDraft(retryUnavailable = false): void {
     const surface = this.active;
     if (!surface || !this.preview || !this.status) return;
     const raw = this.change?.node === surface.label && this.change.translated === surface.label.data
@@ -290,24 +311,67 @@ export class DailyLocalizer {
       this.renderDraft(null, "");
       return;
     }
-    if (this.state.snapshot().translation.kind === "idle") {
+    const previous = this.state.snapshot().translation.kind;
+    if (previous === "idle" || (retryUnavailable && previous === "unavailable")) {
       const ticket = this.state.startTranslation();
-      if (ticket) this.state.finishTranslation(ticket, resolveLocalAnswer(ticket.draft, this.category));
+      if (ticket) {
+        this.machinePreview = false;
+        const local = resolveLocalAnswer(ticket.draft, this.category);
+        if (local.kind !== "unavailable" || this.native.status !== "ready") {
+          // A generic model may not override a known entity or disambiguation.
+          this.state.finishTranslation(ticket, local);
+        } else {
+          this.machinePreview = true;
+          const cached = this.native.cached(ticket.draft, this.source);
+          if (cached !== null) {
+            this.state.finishTranslation(ticket, { kind: "ready", equivalent: cached });
+          } else {
+            this.scheduleNative(ticket, this.source);
+          }
+        }
+      }
     }
     const result = this.state.snapshot().translation;
     this.renderDraft(this.state.readyEquivalent(),
       result.kind === "ambiguous" ? "Неоднозначное название — уточните год" :
-      result.kind === "unavailable" ? "Локальное соответствие не найдено" : "");
+      result.kind === "pending" ? "Локальный машинный перевод…" :
+      result.kind === "unavailable" ? (this.machinePreview ? "Машинный перевод недоступен" : "Локальное соответствие не найдено") : "");
+  }
+
+  private scheduleNative(ticket: TranslationTicket, question: string): void {
+    // The local catalog and cache are synchronous. Only fresh inference
+    // receives a short coalescing delay; old drafts cancel before execution.
+    const timer = setTimeout(() => {
+      ticket.signal.removeEventListener("abort", cancel);
+      if (ticket.signal.aborted) return;
+      void this.native.translate(ticket.draft, question, ticket.signal).then((value) => {
+        if (this.state.finishTranslation(ticket, value === null
+          ? { kind: "unavailable" } : { kind: "ready", equivalent: value })) {
+          this.resolveDraft();
+        }
+      });
+    }, 120);
+    const cancel = () => clearTimeout(timer);
+    ticket.signal.addEventListener("abort", cancel, { once: true });
   }
 
   private renderDraft(equivalent: string | null, message: string): void {
     if (!this.preview || !this.status || !this.panel) return;
     show(this.preview, equivalent !== null);
-    const label = equivalent === null ? "" : "Использовать: " + equivalent;
+    const label = equivalent === null ? "" : (this.machinePreview ? "Машинный перевод: " : "Использовать: ") + equivalent;
     if (this.preview.textContent !== label) this.preview.textContent = label;
     show(this.status, !!message);
     if (this.status.textContent !== message) this.status.textContent = message;
-    this.panel.style.display = this.change || equivalent !== null || message ? "flex" : "none";
+    const nativeStatus = this.native.status;
+    const showSetup = nativeStatus !== "unsupported" && nativeStatus !== "ready";
+    if (this.nativeButton) {
+      show(this.nativeButton, showSetup);
+      this.nativeButton.disabled = nativeStatus === "preparing";
+      const text = nativeStatus === "preparing" ? "Подготовка модели…" :
+        nativeStatus === "failed" ? "Повторить подготовку перевода" : "Подготовить локальный перевод";
+      if (this.nativeButton.textContent !== text) this.nativeButton.textContent = text;
+    }
+    this.panel.style.display = this.change || equivalent !== null || message || showSetup ? "flex" : "none";
   }
 
   private restorePrompt(): void {
@@ -326,6 +390,8 @@ export class DailyLocalizer {
     this.originalButton = undefined;
     this.preview = undefined;
     this.status = undefined;
+    this.nativeButton = undefined;
+    this.machinePreview = false;
     this.active = null;
     this.source = "";
     this.category = "general";
@@ -340,5 +406,6 @@ export class DailyLocalizer {
     for (const observer of this.roots.values()) observer.disconnect();
     this.roots.clear();
     this.detach();
+    this.native.reset();
   }
 }

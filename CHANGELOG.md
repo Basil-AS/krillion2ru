@@ -26,3 +26,5 @@ This is a development candidate, not an announced or store-published release. Re
 - Add unit and installed Chromium/Gecko synthetic coverage for constraints, ambiguity, draft/IME, stale round, opt-in and safe restoration. Actual live Krillion compatibility and Android runtime acceptance remain open.
 
 - Harden Android cold boot: supported software rendering, explicit ADB server startup and acceleration check, process liveness and bounded readiness checks, and startup diagnostics on failure.
+
+- Add an optional browser-native RU→EN translation path behind explicit model preparation. Exact entity matches and ambiguity take priority, cache hits are immediate, fresh inference is coalesced and bounded, stale results are discarded, and the per-tab cache is cleared on opt-out. Machine results require explicit insertion and native submission remains untouched. Real browser model availability is not yet certified.
