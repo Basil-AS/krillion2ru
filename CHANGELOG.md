@@ -31,3 +31,5 @@ This is a development candidate, not an announced or store-published release. Re
 
 - Route generic native translation through a consent-aware bounded failover contract, with sequential fallback, circuit breaking and unfinished-call isolation. Add simulated provider fault tests. Disable only the experimental adapter on unexpected refresh/draft failures. Firefox Bergamot offline integration is planned, not shipped in this slice.
 - Align the Chrome store credential name with repository configuration; keep identifiers out of public code. Remove invalid direct-QEMU library preflight while retaining emulator startup validation.
+
+- Fix Android CI AVD discovery by using one explicitly scoped directory and validating the SDK launcher sees the created virtual device before starting it.

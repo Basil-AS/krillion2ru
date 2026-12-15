@@ -27,8 +27,6 @@ test -x "$ANDROID_HOME/emulator/emulator"
 # and process liveness remain mandatory below.
 "$ANDROID_HOME/emulator/emulator" -version
 "$ANDROID_HOME/emulator/emulator" -accel-check
-printf 'no\n' | "$AVDMANAGER" create avd --name kr2-ci --package "$IMAGE" --force
-
 temp="$(mktemp -d)"
 emulator_pid=''
 cleanup() {
@@ -52,6 +50,18 @@ cleanup() {
   exit "$result"
 }
 trap cleanup EXIT
+
+# Use a single private, disposable AVD directory for both SDK tools.
+# Hosted runners may set different Android user/home variables.
+export ANDROID_USER_HOME="$temp/android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+export ANDROID_SDK_HOME="$temp"
+mkdir -p "$ANDROID_AVD_HOME"
+printf 'no\n' | "$AVDMANAGER" create avd --name kr2-ci --package "$IMAGE" --path "$ANDROID_AVD_HOME/kr2-ci.avd" --force
+test -f "$ANDROID_AVD_HOME/kr2-ci.ini"
+test -f "$ANDROID_AVD_HOME/kr2-ci.avd/config.ini"
+"$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx kr2-ci
 
 # Fixed official Mozilla release and architecture; do not use APK mirrors.
 # This is a test dependency, never distributed in our release artifacts.
