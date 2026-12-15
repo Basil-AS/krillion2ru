@@ -42,6 +42,10 @@ Study patterns, do not copy code or redistribute data without reviewing licenses
 
 The Microhx data notice says daily reveal data changed source in December 2026; later popularity-derived tiers are not official. Do not use any third-party archive as a canonical live answer bank. Reference URLs are pointers, not endorsements or licenses.
 
+## Detailed source and contract plan
+
+See [REFERENCE-PROJECTS.md](REFERENCE-PROJECTS.md) for reviewed upstream files, adoption decisions and limitations, and [INTEGRATION-RESEARCH.md](INTEGRATION-RESEARCH.md) for a mode-by-mode evidence registry and verification protocol. Public FAQ confirms aggregation of answer sets, alias-based correction, and mixed rarity curation; it does not specify the backend algorithm. Current direct access to /api/today from the research browsing environment was unavailable. The endpoint contract therefore remains based on earlier normal-client observation and public third-party code, pending fresh authorized captures.
+
 ## Open research tasks
 
 Capture consented, redacted, minimal fixtures for each supported mode using normal browser operation. Establish route/state detection and selectors; verify contract schema, round changes, correction transitions and party disconnects. Check public policies before enabling any network bridge. No private traffic dumps, raw user answers or proprietary assets in the repository. Publish only synthetic fixtures or authorized/licensed samples.

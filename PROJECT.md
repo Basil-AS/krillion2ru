@@ -16,7 +16,7 @@ Primary languages: ru and en. The game still receives the equivalent original-la
 | F02 | Localize stable navigation, menus, button labels, accessibility labels and known UI messages using bundled locale catalogs | P0 |
 | F03 | Translate dynamic questions while retaining all restrictions, qualifiers, original text and English wordplay | P0 |
 | F04 | Preserve editable Russian draft; offer equivalent English wording and alternative entity matches with confidence and source | P0 |
-| F05 | User explicitly confirms the intended translation before the site's normal submission; preserve IME, focus, keyboard, touch and input history | P0 |
+| F05 | For unambiguous translated user input, normal Submit/Enter is the explicit confirmation; no mandatory second click. Show the resolved equivalent before submission; ambiguity or pending translation requires an explicit choice, never guessing. Preserve IME, focus, keyboard, touch and input history | P0 |
 | F06 | Distinguish accepted/rejected/correction/timeout; localize the official response without silently accepting an unrelated correction | P0 |
 | F07 | Cancellation and round-aware state; never overwrite a newer draft, submit an old answer, or extend the game timer | P0 |
 | F08 | Local-first translation, provider health, failover, time budget, offline fallback, visible provider status and no mandatory account | P0 |
@@ -28,7 +28,10 @@ Primary languages: ru and en. The game still receives the equivalent original-la
 | F14 | Compact settings: provider, original/translated display, shortcut preferences, cache, storage and privacy controls | P1 |
 | F15 | Local diagnostic export with redaction, no automatic telemetry; reset and purge | P1 |
 | F16 | Browser badge and popup reflect state; browser-native commands where appropriate | P2 |
-| F17 | Optional PlayDaily adapter, Firefox Android and Edge after acceptance testing | P2 |
+| F17 | Firefox Android as a first-class target from phase 1; full core feature parity and real-runtime/device validation before stable release | P0 |
+| F18 | Mode-by-mode investigation of native client structure, normal network traffic, API schemas, RSC and authorized visible events; evidence registry and regression contracts | P0 |
+| F19 | Optional PlayDaily and Edge adapters after primary platform acceptance testing | P2 |
+| F20 | No additional mandatory interaction for an unambiguous ready translation; native one-action submit and preservation of user draft, deadline and correction | P0 |
 
 ## 3. Translation quality
 
@@ -43,8 +46,10 @@ Primary languages: ru and en. The game still receives the equivalent original-la
 
 Use native DOM and site layout for existing elements. Keep native controls and official timing/scoring. Add a single inline translation status/preview, not a persistent oversized overlay. Support original/translated/bilingual view, keyboard and accessibility. Do not remove legal notices, native controls, sign-in or paid features. Restore DOM changes safely on navigation, disable and unload.
 
-Desktop Firefox (current stable + ESR where supported), Zen compatibility smoke tests, Chrome stable; Edge and Android validation are separate. Browser support is published only after running the relevant acceptance suite.
+Required from the initial alpha: desktop Firefox, Firefox Android, Chrome Desktop and Zen compatibility checks. Android is not merely a responsive desktop viewport: validate a real Gecko Android runtime, on-screen keyboard, focus/IME, tab and app suspension, network changes, touch, portrait/landscape, install/update and settings. Desktop Firefox current stable plus ESR where supported; Android current stable plus a tested declared minimum version; Zen and Chrome stable. Full core feature parity across primary targets is required for 1.0.0. Edge is later. Browser support is published only after running the relevant acceptance suite.
 
 ## 5. Acceptance
+
+Speed and seamlessness are release gates: render deterministic UI localization before first meaningful paint where practical; translate only authorized, already available question text ahead of its display where normal game state permits; avoid external calls for known/cached data, repeated DOM scans and redundant requests. Measure actual end-to-end delay, keyboard responsiveness, request counts, first-render flicker and error recovery on desktop and Android. If an unknown answer cannot be translated in time, keep native input usable and indicate that state rather than silently submitting incorrect text or delaying/extending the timer. Before 1.0.0, verify at least one usable no-account general-translation path on each P0 platform (locally installed model or explicitly enabled, policy-compatible provider); no claim of offline arbitrary-text translation unless tested. Follow [integration research](docs/INTEGRATION-RESEARCH.md) and [performance design](docs/PERFORMANCE.md).
 
 A release must pass the matrix in [docs/TESTING.md](docs/TESTING.md), all CI gates in [docs/CI-CD.md](docs/CI-CD.md) and a review of data flows in [docs/PRIVACY.md](docs/PRIVACY.md). Each supported game mode must have recorded synthetic fixture tests and an authorized manual smoke test. Unsupported or changed contracts fall back to the original page. No feature or speed claim is considered achieved without test evidence.

@@ -1,0 +1,52 @@
+# Native Krillion integration research
+
+Goal: integrate as deeply as necessary into ordinary authorized game operation while preserving its rules, performance and native interface. Prefer an evidenced protocol contract to speculative selectors. This is a required engineering workstream, not a completed full reverse-engineering report. See [KRILLION-RESEARCH.md](KRILLION-RESEARCH.md) and [REFERENCE-PROJECTS.md](REFERENCE-PROJECTS.md).
+
+## Current evidence
+
+| Surface | Known | Required follow-up |
+|---|---|---|
+| Page/bootstrap | Next.js React/RSC, app routes and SPA navigation observed; public menu confirms modes | Map current public client asset graph, route transitions, mount/hydration, semantic UI, theme, input lifecycle, stable events; record build fingerprint and selectors without retaining proprietary bundles |
+| Daily prompt | Historical ordinary traffic and Krillion Bench show /api/today with date/dayNumber/resetsAt/prompts | Refresh authorized fixture, methods/optional fields/cache/error status; identify when the already-delivered prompt becomes available for localization |
+| Native submission | /api/submit known; third-party DTO distinguishes accepted, correction and rejected | Observe normal user submission and correction UI; validate ordering, timeout, retries, focus, native handler behavior; no extra submissions, no replay |
+| Completion | /api/today/complete observed in earlier normal traffic | Observe native completion event, ownership of progress/timer, duplicate-event handling; never trigger independently |
+| Counts/popularity/calibration | answer-count, answer-popularity, calibration in normal traffic | Record actual methods, shape, semantics and loading timing; separate counts from score; no active-round recommendations |
+| Review | completed-round Server Actions, text/x-component, answer props observed; legacy /api/reveal source changed | Validate current response framing and expected counts after normal reveal; parser with byte/record limits and provenance, lazy decoding; no unstable action-ID replay, no hidden reveal access |
+| Party | public FAQ, third-party WebSocket observer and visible UI | Authorized session capture: event names/types, current prompt, turn, official feedback, disconnect/reconnect, stale ordering, session boundaries; no extra socket or message injection |
+| Unlimited, Archive, Themed Packs, My Krillion, Friends, Settings | Present in public UI | Separate route contracts, entitlement boundaries, visible labels, mode-specific timer/feedback/state; no locked content access |
+| PlayDaily | Separate site/implementation | Separate adapter and independent evidence only after primary platforms |
+| Backend matching | FAQ confirms alias-based autocorrection, curated answer sets | Treat actual native verdict as authoritative; exact server internals and fuzzy thresholds are unknown |
+
+The original site public menu/FAQ were reachable in the research environment. A direct fresh GET of the daily endpoint was not available via the browsing tool. No new authenticated sessions, live POST requests or raw WebSocket capture were run for this blueprint. Thus current contracts require verification rather than being assumed complete.
+
+## Investigation procedure per mode (blocking before declaring support)
+
+1. Identify public route, client build fingerprint, loaded assets and semantic UI anchors using normal browser DevTools. Record Next.js layout/hydration/SPA navigation and visible state transitions. Study only normally delivered client resources, not secrets, server internals or restricted content.
+2. With authorized normal gameplay, inspect the existing Network panel (fetch/XHR, document, RSC, WS) and performance trace. Map path, method, direction, initiator, content type, request/response field shapes, optional/null fields, event order, sizes and timing; do not export session tokens, cookies, personal IDs or raw answers into public docs. Keep any raw local captures private and out of Git. Avoid additional traffic merely to discover answers.
+3. Build a capability matrix: source available before render, after render, after submit or after completion; reliability, support per browser, authorization boundary, read-only usage, fallback and reason to use it. Prefer documented/stable events and data the site already delivered; choose semantic DOM when a reliable network observation is unavailable. No hidden game answer access.
+4. Implement a versioned adapter with small runtime-validated DTOs, isolated page integration, narrow optional MAIN-world observer only for explicitly required already-delivered non-sensitive events, and no global interception by default. Ensure observer failure never changes native traffic, Request/Response semantics or WebSocket ordering; avoid cloning large bodies on the active game path. Treat page messages as untrusted; no credentials or privileged actions in MAIN world. Network observations are not authoritative permission to perform actions.
+5. Establish synthetic fixtures for each verified state, malformed/unknown schemas, extra/missing fields, navigation, remount/hydration, stale/reordered/duplicate events, official correction and timeout. Mock the normal site path in CI. Record test evidence and link issue/PR. Manual normal-use smoke tests validate actual contracts on supported platforms.
+6. Measure adapter overhead against unmodified fixture/site under comparable conditions, verify native input and timer. Disable only the affected capability on schema/selector change, keep native game usable; report a local redacted diagnostic with contract version and mismatch category. No hidden polling/retry loop; user can restore original view.
+
+## Mode coverage and parity gates
+
+| Mode | Required observations | Essential acceptance |
+|---|---|---|
+| Daily Dive | question/date/reset, native submit, correction, accept/reject, time expiry, completion | one-action ready translation, correct original question, stale guard, no extra native submissions |
+| Unlimited | session/mode identity, repeated starts and transitions | reset state per game, no cross-session translation |
+| Archive | date and prompt identity, access state, results | do not confuse today's date/IDs, preserve access restrictions |
+| Themed packs | pack and mode identity, authorized questions | separate context and entitlement boundaries |
+| Puffer Party | authorized visible prompt, turn/feedback/reconnect/room change | no wrong-turn writes, no automatic answer or timer manipulation |
+| Results/The Catch | normal reveal, official canonical name/aliases/tier, count, filter and scroll | lazy local review translation, explicit export, completeness and provenance |
+| Account/Settings/Friends | visible labels, preferences, route state | no auth/identity interception; native interactions preserved |
+
+Each supported mode needs a checked-in synthetic fixture and a redacted evidence entry (date, public build/version fingerprint, platform, mode, source category, schema revision, observation, status confirmed/third-party/unverified, tests and safe fallback). Never publish player-specific traces, private endpoints, real infrastructure paths, credentials or copyrighted answer dumps. Use small invented data with the observed schema. Keep evidence status separate from implementation status.
+
+## Runtime integration priorities
+
+Tier 0: deterministic bundled UI locale and exact phrase templates at document_start or earliest safe mount; no network.
+Tier 1: authorized normal question/state events, narrow content script, scoped MutationObserver only for changed roots; cache translated question by text + context; prepare text only when already available in ordinary session. No hidden preloading of answers or upcoming gated prompts.
+Tier 2: current user-input translation and official native feedback; revision-aware resolver, one-action native submission when ready, no direct POST, no background auto-submit.
+Tier 3: completed review data, heavy parsing, optional export; separate task lane, never compete with active-round input.
+
+Use an independent protocol capability registry (not a hardcoded list of action IDs or minified React internals). Browser-specific differences (isolated/MAIN world, CSP, background lifecycle, Android permissions) must be feature-detected and tested. See [MDN content scripts](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/content_scripts), [native FAQ](https://krillion.io/faq) and [PERFORMANCE.md](PERFORMANCE.md).

@@ -9,6 +9,8 @@ REQUIRED = (
     "ROADMAP.md", "CONTRIBUTING.md", "AGENTS.md", "SECURITY.md",
     "docs/KRILLION-RESEARCH.md", "docs/CI-CD.md",
     "docs/TESTING.md", "docs/PRIVACY.md",
+    "docs/REFERENCE-PROJECTS.md", "docs/INTEGRATION-RESEARCH.md",
+    "docs/PERFORMANCE.md",
 )
 errors = []
 for name in REQUIRED:
