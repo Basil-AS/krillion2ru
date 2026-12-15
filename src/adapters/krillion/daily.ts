@@ -3,6 +3,8 @@ import { resolveLocalAnswer } from "../../entities/local";
 import { type Category, translateQuestion } from "../../i18n/questions";
 import { NativeAnswerTranslator } from "../../translation/native";
 import { TranslationFailover } from "../../translation/failover";
+import { MYMEMORY_ID } from "../../translation/mymemory";
+import { RemoteAnswerTranslator } from "../../translation/remote-client";
 
 // Candidate selectors from independent extensions. Not a verified live
 // contract. Only the normal Daily root route with one compatible visible card.
@@ -63,10 +65,16 @@ function containsMatch(node: Node, selector: string): boolean {
 export class DailyLocalizer {
   private readonly state = new GameStateEngine();
   private readonly native = new NativeAnswerTranslator();
+  private readonly remote = new RemoteAnswerTranslator();
+  private remoteEnabled = false;
   private readonly failover = new TranslationFailover([{
     id: "browser-native", privacy: "local",
     ready: () => this.native.status === "ready",
     translate: (request, signal) => this.native.translate(request.text, request.question, signal),
+  }, {
+    id: MYMEMORY_ID, privacy: "remote",
+    ready: () => this.remoteEnabled,
+    translate: (request, signal) => this.remote.translate(request.text, request.question, signal),
   }]);
   private readonly roots = new Map<Element, MutationObserver>();
   private enabled = false;
@@ -82,6 +90,7 @@ export class DailyLocalizer {
   private status?: HTMLSpanElement;
   private nativeButton?: HTMLButtonElement;
   private machinePreview = false;
+  private machineProvider = "";
   private source = "";
   private category: Category = "general";
   private composing = false;
@@ -90,6 +99,19 @@ export class DailyLocalizer {
   private round = 0;
 
   constructor(private readonly doc: Document) {}
+
+  setRemoteEnabled(enabled: boolean): void {
+    if (enabled === this.remoteEnabled) return;
+    this.remoteEnabled = enabled;
+    // Cancel existing work and discard previously consented remote cache
+    // entries. The actual native input is never edited here.
+    this.remote.reset();
+    this.failover.reset();
+    if (this.active) {
+      this.state.setDraft("", this.composing);
+      this.resolveDraft();
+    }
+  }
 
   setEnabled(enabled: boolean): void {
     if (!enabled) {
@@ -185,8 +207,9 @@ export class DailyLocalizer {
 
   private refreshUnsafe(): void {
     const onDaily = this.doc.location.pathname === "/";
-    if (!onDaily && this.native.status !== "idle" && this.native.status !== "unsupported") {
+    if (!onDaily) {
       this.native.reset();
+      this.remote.reset();
       this.failover.reset();
     }
     const candidates = onDaily ? [...this.doc.querySelectorAll(CARD)] : [];
@@ -355,17 +378,20 @@ export class DailyLocalizer {
       const ticket = this.state.startTranslation();
       if (ticket) {
         this.machinePreview = false;
+        this.machineProvider = "";
         const local = resolveLocalAnswer(ticket.draft, this.category);
-        if (local.kind !== "unavailable" || this.native.status !== "ready") {
+        if (local.kind !== "unavailable" || (this.native.status !== "ready" && !this.remoteEnabled)) {
           // A generic model may not override a known entity or disambiguation.
           this.state.finishTranslation(ticket, local);
         } else {
           this.machinePreview = true;
-          const cached = this.native.cached(ticket.draft, this.source);
-          if (cached !== null) {
-            this.state.finishTranslation(ticket, { kind: "ready", equivalent: cached });
+          const nativeCached = this.native.cached(ticket.draft, this.source);
+          const remoteCached = this.remoteEnabled ? this.remote.cached(ticket.draft, this.source) : null;
+          if (nativeCached !== null || remoteCached !== null) {
+            this.machineProvider = nativeCached !== null ? "browser-native" : MYMEMORY_ID;
+            this.state.finishTranslation(ticket, { kind: "ready", equivalent: nativeCached ?? remoteCached ?? "" });
           } else {
-            this.scheduleNative(ticket, this.source);
+            this.scheduleMachine(ticket, this.source);
           }
         }
       }
@@ -373,23 +399,28 @@ export class DailyLocalizer {
     const result = this.state.snapshot().translation;
     this.renderDraft(this.state.readyEquivalent(),
       result.kind === "ambiguous" ? "Неоднозначное название — уточните год" :
-      result.kind === "pending" ? "Локальный машинный перевод…" :
+      result.kind === "pending" ? "Машинный перевод…" :
       result.kind === "unavailable" ? (this.machinePreview ? "Машинный перевод недоступен" : "Локальное соответствие не найдено") : "");
   }
 
-  private scheduleNative(ticket: TranslationTicket, question: string): void {
+  private scheduleMachine(ticket: TranslationTicket, question: string): void {
     // The local catalog and cache are synchronous. Only fresh inference
-    // receives a short coalescing delay; old drafts cancel before execution.
+    // receives a short coalescing delay; remote-only requests wait longer
+    // to avoid sending every partial word. Old drafts cancel before execution.
     const timer = setTimeout(() => {
       ticket.signal.removeEventListener("abort", cancel);
       if (ticket.signal.aborted) return;
-      void this.failover.translate({ text: ticket.draft, question }, ticket.signal).then((result) => {
+      const allowedRemote = this.remoteEnabled ? new Set([MYMEMORY_ID]) : new Set<string>();
+      void this.failover.translate({ text: ticket.draft, question }, ticket.signal, allowedRemote).then((result) => {
         if (this.state.finishTranslation(ticket, result === null
           ? { kind: "unavailable" } : { kind: "ready", equivalent: result.text })) {
+          this.machineProvider = result?.provider ?? "";
           this.resolveDraft();
         }
+      }, () => {
+        if (this.state.finishTranslation(ticket, { kind: "unavailable" })) this.resolveDraft();
       });
-    }, 120);
+    }, this.native.status === "ready" ? 120 : 350);
     const cancel = () => clearTimeout(timer);
     ticket.signal.addEventListener("abort", cancel, { once: true });
   }
@@ -397,7 +428,8 @@ export class DailyLocalizer {
   private renderDraft(equivalent: string | null, message: string): void {
     if (!this.preview || !this.status || !this.panel) return;
     show(this.preview, equivalent !== null);
-    const label = equivalent === null ? "" : `${this.machinePreview ? "Машинный перевод: " : "Использовать: "}${equivalent}`;
+    const machineLabel = this.machineProvider === MYMEMORY_ID ? "MyMemory: " : "Машинный перевод: ";
+    const label = equivalent === null ? "" : `${this.machinePreview ? machineLabel : "Использовать: "}${equivalent}`;
     if (this.preview.textContent !== label) this.preview.textContent = label;
     show(this.status, !!message);
     if (this.status.textContent !== message) this.status.textContent = message;
@@ -431,6 +463,7 @@ export class DailyLocalizer {
     this.status = undefined;
     this.nativeButton = undefined;
     this.machinePreview = false;
+    this.machineProvider = "";
     this.active = null;
     this.source = "";
     this.category = "general";
@@ -446,6 +479,7 @@ export class DailyLocalizer {
     this.roots.clear();
     this.detach();
     this.native.reset();
+    this.remote.reset();
     this.failover.reset();
   }
 }

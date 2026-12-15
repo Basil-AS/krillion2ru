@@ -1,10 +1,15 @@
 import { browser } from "wxt/browser";
 import { readSettings, SETTINGS_KEY, type Settings } from "../core/settings";
+import { myMemoryPermissions } from "../translation/mymemory";
 
 export async function mountSettings(): Promise<void> {
   const toggle = document.querySelector<HTMLInputElement>("#enabled");
   const daily = document.querySelector<HTMLInputElement>("#experimental-daily");
   const status = document.querySelector<HTMLElement>("#status");
+  const remote = document.querySelector<HTMLInputElement>("#remote-mymemory");
+  const openOptions = document.querySelector<HTMLButtonElement>("#open-options");
+  const consent = myMemoryPermissions(import.meta.env.FIREFOX);
+  let remoteGranted = false;
   if (!toggle || !daily || !status) return;
   let settings = readSettings(undefined);
   let revision = 0;
@@ -15,6 +20,10 @@ export async function mountSettings(): Promise<void> {
     daily.checked = settings.experimentalDaily;
     toggle.disabled = busy || !available;
     daily.disabled = busy || !available || !settings.enabled;
+    if (remote) {
+      remote.checked = settings.remoteMyMemory && remoteGranted;
+      remote.disabled = busy || !available || !settings.enabled || !settings.experimentalDaily;
+    }
   };
   const onStorageChanged: Parameters<typeof browser.storage.onChanged.addListener>[0] =
     (changes, area) => {
@@ -26,8 +35,23 @@ export async function mountSettings(): Promise<void> {
       }
     };
   browser.storage.onChanged.addListener(onStorageChanged);
+  const checkPermission = () => {
+    if (!remote) return;
+    void browser.permissions.contains(consent).then((granted) => {
+      remoteGranted = granted;
+      render();
+    }, () => { remoteGranted = false; render(); });
+  };
+  if (remote) {
+    browser.permissions.onRemoved.addListener(checkPermission);
+    browser.permissions.onAdded.addListener(checkPermission);
+  }
   window.addEventListener("pagehide", () => {
     browser.storage.onChanged.removeListener(onStorageChanged);
+    if (remote) {
+      browser.permissions.onRemoved.removeListener(checkPermission);
+      browser.permissions.onAdded.removeListener(checkPermission);
+    }
   }, { once: true });
   const requestedRevision = revision;
   render();
@@ -35,6 +59,7 @@ export async function mountSettings(): Promise<void> {
     const stored = await browser.storage.local.get(SETTINGS_KEY);
     if (revision === requestedRevision) settings = readSettings(stored[SETTINGS_KEY]);
     available = true;
+    if (remote) remoteGranted = await browser.permissions.contains(consent).catch(() => false);
     status.textContent = "Настройки сохранены локально";
   } catch {
     status.textContent = "Не удалось прочитать настройки";
@@ -42,7 +67,7 @@ export async function mountSettings(): Promise<void> {
     busy = false;
     render();
   }
-  const save = async (patch: Partial<Pick<Settings, "enabled" | "experimentalDaily">>) => {
+  const save = async (patch: Partial<Pick<Settings, "enabled" | "experimentalDaily" | "remoteMyMemory">>) => {
     if (busy || !available) return;
     busy = true;
     const requested = revision;
@@ -65,6 +90,45 @@ export async function mountSettings(): Promise<void> {
   };
   toggle.addEventListener("change", () => { void save({ enabled: toggle.checked }); });
   daily.addEventListener("change", () => { void save({ experimentalDaily: daily.checked }); });
+  remote?.addEventListener("change", () => {
+    if (busy || !available || !settings.enabled || !settings.experimentalDaily) {
+      render();
+      return;
+    }
+    if (!remote.checked) {
+      remoteGranted = false;
+      void browser.permissions.remove(consent).catch(() => false);
+      void save({ remoteMyMemory: false });
+      return;
+    }
+    // Call directly from the user gesture, before any asynchronous storage
+    // access. Firefox requests the optional data and host consent together.
+    busy = true;
+    const pending = browser.permissions.request(consent);
+    render();
+    void pending.then((granted) => {
+      busy = false;
+      remoteGranted = granted;
+      if (granted && settings.enabled && settings.experimentalDaily) {
+        void save({ remoteMyMemory: true });
+      } else {
+        if (granted) void browser.permissions.remove(consent).catch(() => false);
+        remoteGranted = false;
+        status.textContent = "Сетевой перевод не включён";
+        render();
+      }
+    }, () => {
+      busy = false;
+      remoteGranted = false;
+      status.textContent = "Разрешение на сетевой перевод недоступно";
+      render();
+    });
+  });
+  openOptions?.addEventListener("click", () => {
+    void browser.runtime.openOptionsPage().catch(() => {
+      status.textContent = "Не удалось открыть настройки";
+    });
+  });
   const health = document.querySelector<HTMLElement>("#health");
   if (health) {
     void browser.runtime.sendMessage({ type: "health" }).then(

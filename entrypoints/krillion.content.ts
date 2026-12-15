@@ -17,6 +17,7 @@ export default defineContentScript({
       if (disposed) return;
       const settings = readSettings(value);
       localizer.setEnabled(settings.enabled);
+      daily.setRemoteEnabled(settings.enabled && settings.experimentalDaily && settings.remoteMyMemory);
       daily.setEnabled(settings.enabled && settings.experimentalDaily);
     };
 

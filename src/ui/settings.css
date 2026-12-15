@@ -42,3 +42,7 @@ small, #status, #health {
   font-size: 12px;
   color: light-dark(#52565c, #b6bcc5);
 }
+
+h2 { font-size: 15px; margin: 16px 0 6px; }
+button { font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 4px; padding: 6px 10px; cursor: pointer; min-height: 36px; }
+a { color: inherit; text-decoration: underline; }
