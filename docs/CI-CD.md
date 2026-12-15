@@ -1,6 +1,6 @@
 # Development and release engineering
 
-Status: target pipeline. The initial blueprint workflow checks documentation; extension builds and store publication become active only after their implementation and acceptance PRs. Never present an unconfigured pipeline as operational.
+Status: initial blueprint and PR lifecycle checks are active. The extension CI implementation is in the phase-1 bootstrap PR: frozen install, Node 24/26, lint/typecheck/unit tests, Chrome/Firefox packages, manifest checks, web-ext lint and installed Chromium synthetic-fixture smoke. Stage packages with SHA-256 for CI artifact upload. Real Gecko/Android runtime checks and store publishing remain unimplemented acceptance gates. Never present an unconfigured pipeline as operational.
 
 ## GitFlow
 
