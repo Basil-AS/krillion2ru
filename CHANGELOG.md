@@ -24,3 +24,5 @@ This is a development candidate, not an announced or store-published release. Re
 - Add opt-in candidate Daily DOM adapter with scoped lifecycle, reversible full-template question localization and an accessible original-text control.
 - Add independent local contextual entity index with exact matching, year disambiguation, Unicode normalization and provenance. Only explicit user insertion; no automatic native submit, no external translation or game requests.
 - Add unit and installed Chromium/Gecko synthetic coverage for constraints, ambiguity, draft/IME, stale round, opt-in and safe restoration. Actual live Krillion compatibility and Android runtime acceptance remain open.
+
+- Harden Android cold boot: supported software rendering, explicit ADB server startup and acceleration check, process liveness and bounded readiness checks, and startup diagnostics on failure.

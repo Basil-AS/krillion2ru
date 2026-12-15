@@ -19,18 +19,33 @@ if [[ ! -x "$AVDMANAGER" ]]; then AVDMANAGER="$(command -v avdmanager)"; fi
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 command -v adb >/dev/null
 adb version
+adb start-server
 test -x "$ANDROID_HOME/emulator/emulator"
+"$ANDROID_HOME/emulator/emulator" -version
+"$ANDROID_HOME/emulator/emulator" -accel-check
 printf 'no\n' | "$AVDMANAGER" create avd --name kr2-ci --package "$IMAGE" --force
 
 temp="$(mktemp -d)"
 emulator_pid=''
 cleanup() {
+  result=$?
+  trap - EXIT
+  if [[ "$result" -ne 0 ]]; then
+    echo "::error::Android smoke failed (exit $result)"
+    adb devices -l || true
+    if [[ -f "$temp/emulator.log" ]]; then
+      echo "::group::Disposable emulator startup diagnostics"
+      tail -n 100 "$temp/emulator.log"
+      echo "::endgroup::"
+    fi
+  fi
   if [[ -n "$emulator_pid" ]]; then
-    adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+    timeout 10 adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
     kill "$emulator_pid" 2>/dev/null || true
     wait "$emulator_pid" 2>/dev/null || true
   fi
   rm -rf "$temp"
+  exit "$result"
 }
 trap cleanup EXIT
 
@@ -47,12 +62,34 @@ test -n "$apksigner"
 "$apksigner" verify --verbose --print-certs "$apk"
 printf '%s  %s\n' 'ca722f43138d3d53617c6353d7f8ce296ef1898eed8a3c6ee227d74a7110c249' "$apk" | sha256sum --check
 
+# Modern emulator releases deprecate swiftshader_indirect. Use the supported
+# software backend, keep KVM enabled, and bound the whole cold boot.
 "$ANDROID_HOME/emulator/emulator" -avd kr2-ci -port 5554 -accel on \
-  -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim \
-  -no-snapshot -camera-back none >"$temp/emulator.log" 2>&1 &
+  -no-window -gpu software -noaudio -no-boot-anim \
+  -no-snapshot -camera-back none -memory 2048 -cores 2 >"$temp/emulator.log" 2>&1 &
 emulator_pid=$!
-timeout 240 adb -s emulator-5554 wait-for-device
-timeout 240 bash -c 'until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+boot_deadline=$((SECONDS + 600))
+while true; do
+  if ! kill -0 "$emulator_pid" 2>/dev/null; then
+    echo "Emulator exited before Android boot completed" >&2
+    exit 1
+  fi
+  state="$(timeout 5 adb -s emulator-5554 get-state 2>/dev/null || true)"
+  if [[ "$state" == device ]]; then
+    boot="$(timeout 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" || true)"
+    if [[ "$boot" == 1 ]]; then
+      echo "Android boot completed"
+      break
+    fi
+  fi
+  if (( SECONDS >= boot_deadline )); then
+    echo "Android cold boot timed out; last ADB state: ${state:-not connected}" >&2
+    exit 124
+  fi
+  sleep 3
+done
+# Ensure Package Manager is responding before the APK install.
+timeout 60 bash -c 'until adb -s emulator-5554 shell pm path android | grep -q "^package:"; do sleep 2; done'
 adb -s emulator-5554 shell input keyevent 82
 adb -s emulator-5554 install "$apk"
 adb -s emulator-5554 shell pm list packages org.mozilla.firefox | grep -Fx 'package:org.mozilla.firefox'

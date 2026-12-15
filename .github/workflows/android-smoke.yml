@@ -40,5 +40,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build:firefox
           pnpm run lint:firefox
+      - name: Validate emulator script
+        run: bash -n scripts/ci-android-emulator.sh
       - name: Real Firefox Android runtime
         run: bash scripts/ci-android-emulator.sh
