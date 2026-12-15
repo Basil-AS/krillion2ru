@@ -1,0 +1,35 @@
+# Test and performance acceptance
+
+Targets below are proposed engineering budgets, not measured results. Record hardware/browser, build hash, fixture size, sample count, warm/cold state and p50/p95 before claiming performance. Do not publish private diagnostics. Synthetic tests and consented local smoke tests are separate.
+
+| Metric | Initial target |
+|---|---|
+| Local UI catalog lookup | p95 <= 5 ms after load |
+| Warm cached/entity lookup | p95 <= 25 ms |
+| Question DOM update from resolved translation | p95 <= 50 ms |
+| Extension-induced main-thread tasks | No >50 ms long task during normal active round on reference machine |
+| Local/native translation (warm) | p95 <= 300 ms target on reference hardware, report actual availability |
+| Cloud translation | p95 <= 800 ms target under reference network; strict per-request deadline and graceful fallback, never block game |
+| Stale results / wrong-round writes | 0 in deterministic race test suite |
+| Active-game content entry JS | <= 100 KiB gzip target (measure before exceptions) |
+| Initial extension archive | <= 1 MiB target excluding justified, lazy-loaded licensed dictionaries |
+| Idle on unsupported page | No injected UI, no translation requests, no recurring polling |
+| Offline failure | Native game remains usable; no hidden retry loop |
+
+Additional end-to-end mobile/desktop budgets, lane isolation, cache/network count gates and one-action input regression are defined in [PERFORMANCE.md](PERFORMANCE.md). The measured baseline is the native game and, where legally available, the previous translator, using the same synthetic fixtures and device/network conditions. CI must separate deterministic regressions from environment-sensitive measurements; attach quantitative reports and gate stable releases on a recorded reference-device run.
+
+## Test layers
+
+Unit: Unicode/yo/accent/punctuation and script handling; preserved wordplay restrictions; locale interpolation; entity ambiguity and official movie-title mappings; request deadlines and cancellation; cache keys/migrations; round reducer; response schemas; export count checks; redaction. Include adversarial strings, XSS-like literal text, enormous/malformed payloads, and incorrect provider outputs.
+
+Contract: synthetic daily question, accepted/rejected/correction/timeout, changed or absent fields, extra fields, stale correlation, party turn/disconnect and completion review. Use recorded public contract shapes with fake values; no accounts or raw user logs. Validate failure mode when API changes.
+
+Integration: mock providers including native availability/download, rate limit, quota, 5xx, timeout, malformed results, permission denied, offline, interrupted service worker. Verify only user-confirmed text reaches native input; ready unambiguous answers use one native action without an extra confirmation or network round-trip; never send stale draft or invoke extra gameplay validation. Verify IME composition, touch, paste, immediate Enter, edit during translation, submit during pending, double tap and native correction. Test cloud opt-in, revocation and no network in local-only mode.
+
+Browser: WXT production packages, actual MV3 extension in Chromium via persistent-context Playwright; actual Gecko extension via web-ext/driver, not merely a Playwright Firefox page. Test install/update, restart, background suspension, settings migration, switching tabs, navigation/unmount, enable/disable, mode changes, native focus and IME. Test Firefox current/ESR, Chrome stable and Firefox Android current stable plus the declared supported minimum; Zen manual smoke and Edge separately. Use the actual Gecko Android app via ADB/web-ext on a controlled emulator or device. A desktop mobile viewport is supplementary, never substitutes for an Android extension runtime. Require Android-compatible manifests/lint on each build and actual-runtime smoke on bootstrap, relevant PRs and releases; stable releases require physical-device acceptance evidence. Use synthetic fixture site and mock providers for CI. Live smoke on supported modes only through normal player actions; no automation that solves or submits answers.
+
+Localization regression corpus: at least 150 reviewed bilingual cases before beta, stratified across film/book/music titles, animals/geography/languages, ordinary phrases, spelling, and English-specific constraints. Target >= 95% correct entity identity on curated unambiguous cases; 100% preservation of explicit negations, numbers, constraints and no silent resolution of ambiguous cases. Evaluate original translator vs new pipeline on same cases, without sending game submissions. Record provider/model and fail cases, not just aggregate. Corpus uses original synthetic prompts and licensed/factual examples, never full proprietary answer banks.
+
+Privacy: test no third-party network when cloud off; only allowed origin after opt-in; settings revoke permissions; keys not in content/MAIN world, cache, exports or logs. Test spoofed message rejection, maximum payloads and safe text rendering. No remote code/eval. Validate package doesn't include secrets, raw traces, unused broad permissions.
+
+Release gates: all P0 regression cases pass, required CI checks green, no known critical/high untriaged findings, manifest/package validation, actual browser smoke evidence, changelog, privacy/store disclosures reviewed. Document supported modes and known limits. If target budgets are missed, issue a measured exception with rationale; do not call performance proven.

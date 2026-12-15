@@ -1,0 +1,13 @@
+# Data protection and store compliance
+
+Planning document. Final public store privacy policy must reflect implemented behavior, providers and actual manifest disclosures before submission.
+
+Local-first. No telemetry, advertising, fingerprinting, cross-site tracking or hidden collection. No automatic third-party submission of answers. No access to account credentials, cookies, browsing history, player identities, chat history or unrelated sites. Translation of visible multiplayer messages is off by default and must respect consent and provider policy; prefer local translation and avoid sending other players' content externally.
+
+Required baseline permission: storage and only supported game origins for content scripts. Narrow optional provider HTTPS origins by explicit user gesture. Avoid tabs, webRequest, debugger, broad host permissions and scripting unless a separately reviewed feature demonstrably requires them. Use a packaged isolated script and minimum privileges; page bridge only where justified and reviewed. Chrome CSP, Mozilla policies and Firefox data_collection_permissions are release gates. No remotely hosted executable code, unsafe eval, dynamic scripts from translation services, or execution of downloaded data.
+
+Cloud translation: show which provider receives which text, purpose and link to provider policy; separate consent for external transfer. Send only the minimum user text and needed question context; no account/player IDs, cookie, raw URLs, DOM, authorization or history. Use HTTPS and explicit timeouts. Keys in extension background storage/session as appropriate; never in content-script messaging, MAIN world, logs, public fixtures or CI artifacts. Explain local storage is not a secure vault; allow delete/revoke. No hardcoded shared keys or secrets.
+
+Local data: bounded cache, clear/reset controls, optional local history and explicit export of completed results. No default external synchronization or automatic uploads. Remove personal data and identifiers from diagnostics; omit raw input by default. Keep original source provenance, honor deletion. Export review with consent, schema version, and avoid republication of proprietary datasets.
+
+Repository: use only anonymized synthetic examples or openly licensed data; never commit personal logs, real infrastructure details, local paths, private domains, credentials, raw HAR, browser profiles, screenshots containing accounts, or actual personal test outcomes. Check code, documentation, commits, issues, PRs and releases before publication. No copying original game assets/code; external libraries and datasets require separate license review. No affiliation claim. 

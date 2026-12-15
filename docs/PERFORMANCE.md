@@ -1,0 +1,61 @@
+# Seamless runtime, latency and Firefox Android
+
+Targets are design/acceptance budgets, not measured promises. The goal is to make translation feel like native localization without modifying game rules or sacrificing correctness. Avoid extra interaction on the successful warm path.
+
+## Critical path
+
+Document start: tiny entrypoint, bundled locale and template lookup, scoped mount. Do not await settings database, heavy parser, model download, UI framework or cloud before local labels. Apply known translations when the relevant nodes exist, preserving original strings and React lifecycle; never hide the entire page while waiting. Prefer idempotent text/attribute operations and avoid observer loops; if changing React-owned content is not reliable, use a small adjacent owned element rather than replacing native containers.
+
+Question: observe normal already-delivered question and context; use memory/catalog/cache. When authorized question text is already available in ordinary session, translate in advance with a bounded low-priority batch. Do not request hidden prompts/answers or create new polling. Pause review work while active. Display original text if a translation is late.
+
+Input: capture user draft, revision and composition state; exact local lookup immediately. When an unambiguous verified equivalent is ready, show a compact preview. For unresolved text, adapt remote scheduling to typing/IME and deadline (initial tuneable 80-150 ms coalescing for nonlocal requests, never delay local lookup); cancel obsolete work, share identical in-flight results only across matching context and revision. No network request per keystroke. Avoid provider calls for already-English input when no resolution is needed.
+
+Submit: for a current, visible, unambiguous equivalent, one normal user Submit/Enter action confirms it; guarded native input handoff, one native submission only, no extra click, no clipboard workflow, no independent /api/submit. Validate mode, round, draft revision, focus, composition, deadline and user gesture at handoff; ensure native React event semantics with actual browser fixtures. Keep Russian draft for rejection and native correction. If translation is pending, stale or ambiguous, do not silently send or choose; preserve the text, present status/choice and allow native English input. Do not pause, extend or manipulate the original timer. If reliable handoff is not supported on a site version, fall back to user-visible equivalent insertion and native submission, label compatibility degradation. No delayed auto-submit after an obsolete gesture.
+
+## Scheduling and caches
+
+| Lane | Priority | Work |
+|---|---|---|
+| Interactive | Highest | Current input, current question, official feedback; immediate local path; reserved capacity |
+| Preparation | Medium | Translation of already available questions, local entity shard warm-up, provider capability checks outside round |
+| Background | Low | Persistence, cache eviction, review translation, export and diagnostics |
+
+Bound total requests (initial candidate: two interactive/one background, subject to provider quota and actual benchmarks), reserve interactive capacity and cancel/park background tasks at round start. Batch compatible noninteractive jobs; do not force urgent input into a batch delay. No racing paid providers by default. Fallback only if remaining budget and explicit consent allow. Respect timeout/quota, Retry-After, circuit breaker and offline state. Do not retry native submit.
+
+L0 static reviewed UI/template catalog; L1 bounded per-tab memory and recent exact equivalents (context-qualified); L2 IndexedDB on-demand indexed reads; L3 optional external providers. Keep L0/L1 hot path synchronous. Warm only bounded relevant keys; never hydrate whole persistent DB at startup. Publish result to UI before asynchronous cache persistence. Cache includes source and target languages, normalization version, original text/constraint context, provider/model, entity type/ID and policy version. Ambiguous or failed results not cached as successful equivalents. Use capped TTL/LRU and storage quota, dedup across tabs in background when safe, no shared caches leaking drafts. Avoid cross-origin content-script IDB ownership ambiguity: extension context owns durable database. Keep lightweight, no heavy global state store.
+
+Native Chrome Translator runs only in an eligible document context, not service worker or Web Worker; verify actual content/extension document availability before selecting path. A cold download is not a warm translation. Keep provider objects lazy/reusable; feature-detect, model warmup only with appropriate consent/user activation and mobile data policy. Gecko: bundled catalog and licensed entity shards, evaluated opt-in provider or independently packaged Bergamot/WASM if latency, memory, license, CSP and Android tests pass. No automatic download of large models or remote code. A no-account path for arbitrary new text across P0 browsers is a stable release gate; initial setup may need consent and model installation. Optional cloud quality mode and contextual entity resolver are not the only available path.
+
+## Proposed acceptance budgets
+
+Use p50/p95/p99, sample count, warm/cold state, fixture and build version, representative desktop and mid-range Android reference classes. Compare extension enabled/disabled in the same fixture and browser/device profile. Do not report cloud latency independent of network condition or provider readiness.
+
+| Metric | Proposed p95 / bound |
+|---|---|
+| Catalog lookup / warm memory exact match | <= 5 ms, zero external calls |
+| Warm indexed entity/cache lookup | <= 25 ms desktop, <= 50 ms Android |
+| Resolved text to visual update | <= 50 ms desktop, <= 80 ms Android |
+| Ready equivalent: added native-submit handling | <= 10 ms desktop, <= 25 ms Android; zero added network round trips |
+| Known UI/ready question after native mount | within next 1-2 paint frames where practical; no full-page hide |
+| Local/native warm MT for short text | <= 300 ms desktop, <= 500 ms Android as benchmark targets |
+| Opt-in remote translation, warm under stated network | <= 800 ms target; explicit budget/deadline and visible fallback |
+| Unknown/ambiguous/pending translation | no stale write, no automatic submission, native timer remains accurate |
+| Critical content JS | <= 100 KiB gzip, stretch goal <= 50 KiB; lazy-load review/providers |
+| Initial package | <= 1 MiB excluding separately justified licensed offline dictionary/model data |
+| Main thread | no extension-induced >50 ms long task during active round on reference devices |
+| Native game calls | zero added gameplay mutations, zero recurring endpoint polling |
+| Cached user input | zero provider calls; count duplicate in-flight work and cancellations |
+| Repeated rounds/navigation | stable bounded memory, no growing listeners/observers |
+| Idle unsupported pages | no injection, translation traffic or periodic work |
+
+Unknown answer network latency cannot be guaranteed to be zero. Do not add a blanket debounce to cached or ready translations. Benchmark provider choice on a curated RU/EN corpus; measure entity identity, constraints, miss rates, cold/warm latency and total requests/bytes, mobile memory/battery proxy. Deterministic CI tests gate races and network counts; reference performance runs gate releases. Record measured exceptions and regressions as issues, not invented numbers.
+
+## Firefox Android first-class
+
+- Same WXT Firefox MV3 package as desktop where possible. Manifest must include browser_specific_settings.gecko_android (tested strict_min_version or empty object for inherited compatibility) and stable gecko.id; check actual AMO availability for Android. Do not copy arbitrary desktop minimum version. Use mobile-specific API checks and web-ext lint, actual runtime tests.
+- WXT documents development via `wxt -b firefox-android` with web-ext and adb. Build production Gecko MV3 and validate separately; use `web-ext run --target=firefox-android` on a controlled device/emulator for development. HMR is not the production test. Test actual installed build and signed release candidate through the official supported distribution path.
+- Require emulator/real runtime smoke from phase 1, automated CI lane for relevant PRs as runner support is established, and physical-device acceptance before stable release. Desktop Playwright viewport is supplementary only. If infrastructure unavailable, do not claim Android support tested and block stable release.
+- Cover software keyboard open/close, Cyrillic IME/composition, paste/voice input, touch submit, double taps, visualViewport and scrolling, small/large fonts, orientation, dark/light, reduced motion, offline/slow mobile network, Wi-Fi-to-mobile switch, app/tab background-resume, process restart, extension settings and consent. Never rely on desktop-only hotkeys or sidebar. Maintain state only as necessary; revalidate current round after resume.
+- Use small initial bundles, lazy provider/entity data, memory caps and no idle loops/forced model download. Test cold app startup and retained settings without keeping the background alive indefinitely.
+
+Sources: [WXT Android startup](https://wxt.dev/guide/essentials/config/browser-startup), [Firefox Android development](https://extensionworkshop.com/documentation/develop/developing-extensions-for-firefox-for-android/), [Gecko manifest settings](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings), [Chrome Translator API](https://developer.chrome.com/docs/ai/translator-api), [service worker lifecycle](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle).
