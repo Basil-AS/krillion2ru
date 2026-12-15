@@ -1,0 +1,9 @@
+# Repository instructions for contributors and coding agents
+
+Read PROJECT.md, ARCHITECTURE.md, DESIGN.md, ROADMAP.md and docs/CI-CD.md before changing code. Work on a feature/fix branch from develop; use issue-linked PRs, never direct code pushes to stable branches. Do not merge or publish if checks fail or required approval is missing.
+
+Implement smallest maintainable vertical slice; TypeScript strict, typed validated boundaries, no unnecessary dependency or runtime framework in the game page. Preserve original game controls, score, timing, access restrictions, corrections and user's draft. No automated answer generation/submission, competitive optimization, or unrevealed data access. Use only visible authorized state; degrade safely if contracts change.
+
+Add unit/contract/browser tests for every new behavior; use synthetic anonymized fixtures. Report exact commands and pass/fail, not unverified claims. Inspect diff for secrets, personal details, identifiers, private paths, raw logs, unauthorized data and permission changes. Keep local network settings and API keys out of repository. Dependencies/actions pinned, lockfile checked, no remote executable code. Maintain documented architecture and changelog. Keep user's commit authorship and cryptographic signing configuration; add standard co-author trailer when appropriate. Do not assert signatures are valid without verification.
+
+Store publishing only from reviewed protected stable tags and approved environments; no secrets on PR, no automatic stable publication until first listing and release gates are validated. Never mark upload as store approval. If blocked by tool access, disclose accurately.

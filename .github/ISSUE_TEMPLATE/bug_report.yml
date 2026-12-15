@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a reproducible extension issue
+title: "[Bug] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Explain the issue without personal game history, private URLs or credentials.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Extension version, browser and OS
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps and expected behavior
+      description: Prefer a synthetic example. Redact logs and screenshots.
+    validations:
+      required: true
