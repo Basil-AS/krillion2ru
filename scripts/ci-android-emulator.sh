@@ -15,7 +15,11 @@ SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
 if [[ ! -x "$SDKMANAGER" ]]; then SDKMANAGER="$(command -v sdkmanager)"; fi
 if [[ ! -x "$AVDMANAGER" ]]; then AVDMANAGER="$(command -v avdmanager)"; fi
-"$SDKMANAGER" --install "$IMAGE"
+"$SDKMANAGER" --install "platform-tools" "emulator" "$IMAGE"
+export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+command -v adb >/dev/null
+adb version
+test -x "$ANDROID_HOME/emulator/emulator"
 printf 'no\n' | "$AVDMANAGER" create avd --name kr2-ci --package "$IMAGE" --force
 
 temp="$(mktemp -d)"
@@ -41,7 +45,7 @@ curl --fail --location --proto '=https' --proto-redir '=https' \
 apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
 test -n "$apksigner"
 "$apksigner" verify --verbose --print-certs "$apk"
-sha256sum "$apk"
+printf '%s  %s\n' 'ca722f43138d3d53617c6353d7f8ce296ef1898eed8a3c6ee227d74a7110c249' "$apk" | sha256sum --check
 
 "$ANDROID_HOME/emulator/emulator" -avd kr2-ci -port 5554 -accel on \
   -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim \
