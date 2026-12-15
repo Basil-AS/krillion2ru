@@ -39,7 +39,9 @@ jobs:
           pnpm run lint
           pnpm run typecheck
       - name: Unit tests
-        run: pnpm test
+        run: |
+          pnpm test
+          node --test tests/release/*.test.mjs
       - name: Build and package
         run: |
           pnpm run zip:chrome

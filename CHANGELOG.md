@@ -35,3 +35,5 @@ This is a development candidate, not an announced or store-published release. Re
 - Fix Android CI AVD discovery by using one explicitly scoped directory and validating the SDK launcher sees the created virtual device before starting it.
 
 - Add an optional documented MyMemory network fallback, no account/key required: explicit per-provider consent, optional exact host and Gecko data permission, fixed background API boundary, bounded response/quota/cache, cancellation, provider attribution and no gameplay traffic. Default remains local-only. Add parser and broker tests; actual live provider and physical Android acceptance pending.
+
+- Add protected-master, manually dispatched read-only AMO/CWS authorization preflight using existing secret names and separate environments; synthetic signing/API tests in normal CI. No upload or publication, no PR secrets.
