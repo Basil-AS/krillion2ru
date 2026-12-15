@@ -1,0 +1,198 @@
+"""Installed desktop Firefox smoke against a local synthetic HTTPS fixture.
+
+Requires Firefox, geckodriver and openssl. No live Krillion requests,
+external accounts, Python dependencies or changes to the production manifest.
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import ssl
+import subprocess
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.error import HTTPError, URLError
+from urllib.request import build_opener, ProxyHandler, Request
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = (ROOT / "tests/fixtures/navigation.html").read_bytes()
+BUILD = ROOT / ".output/firefox-mv3"
+UUID = "00000000-0000-4000-8000-000000000001"
+OPENER = build_opener(ProxyHandler({}))
+
+
+class FixtureHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.headers.get("Host", "").split(":")[0] != "krillion.io":
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(FIXTURE)))
+        self.end_headers()
+        self.wfile.write(FIXTURE)
+
+    def log_message(self, *_):
+        pass
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def wait_for(check, description, timeout=15):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        if check():
+            return
+        time.sleep(0.1)
+    raise AssertionError(description)
+
+
+def main():
+    manifest = json.loads((BUILD / "manifest.json").read_text(encoding="utf-8"))
+    addon_id = manifest["browser_specific_settings"]["gecko"]["id"]
+    popup = manifest["action"]["default_popup"].lstrip("/")
+    binary = shutil.which("geckodriver")
+    if not binary:
+        binary = str(Path(os.environ["GECKOWEBDRIVER"]) / "geckodriver")
+    with tempfile.TemporaryDirectory(prefix="kr2-gecko-") as directory:
+        temp = Path(directory)
+        key, cert = temp / "test.key", temp / "test.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
+                        "-nodes", "-days", "1", "-subj", "/CN=krillion.io",
+                        "-addext", "subjectAltName=DNS:krillion.io",
+                        "-keyout", str(key), "-out", str(cert)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        driver_port = free_port()
+        base = f"http://127.0.0.1:{driver_port}"
+        log = temp / "geckodriver.log"
+        with log.open("wb") as stream:
+            driver = subprocess.Popen([binary, "--host", "127.0.0.1", "--port", str(driver_port)],
+                                      stdout=stream, stderr=subprocess.STDOUT)
+            session = None
+
+            def call(method, route, payload=None):
+                body = None if payload is None else json.dumps(payload).encode()
+                req = Request(base + route, data=body, method=method,
+                              headers={"Content-Type": "application/json"})
+                try:
+                    with OPENER.open(req, timeout=45) as response:
+                        return json.load(response)["value"]
+                except HTTPError as error:
+                    result = json.load(error).get("value", {})
+                    raise RuntimeError(f"WebDriver {route}: {result.get('error', error.code)}: {result.get('message', '')}") from None
+
+            def ready():
+                try:
+                    return call("GET", "/status").get("ready")
+                except URLError:
+                    return False
+
+            try:
+                wait_for(ready, "Geckodriver did not start")
+                info = call("POST", "/session", {"capabilities": {"alwaysMatch": {
+                    "browserName": "firefox", "acceptInsecureCerts": True,
+                    "moz:firefoxOptions": {"args": ["-headless"], "prefs": {
+                        "network.dns.localDomains": "krillion.io",
+                        "network.trr.mode": 5, "network.proxy.type": 0,
+                        "network.http.http3.enable": False,
+                        "extensions.webextensions.uuids": json.dumps({addon_id: UUID}),
+                    }}
+                }}})
+                session = "/session/" + info["sessionId"]
+                # Install the actual WXT production bundle temporarily.
+                archive = shutil.make_archive(str(temp / "extension"), "zip", BUILD)
+                xpi = temp / "extension.xpi"
+                Path(archive).rename(xpi)
+                installed = call("POST", session + "/moz/addon/install",
+                                 {"path": str(xpi), "temporary": True})
+                if installed != addon_id:
+                    raise AssertionError("Unexpected installed extension ID")
+                print("Firefox", info["capabilities"]["browserVersion"], "installed MV3 package")
+
+                def execute(script, *args):
+                    return call("POST", session + "/execute/sync", {"script": script, "args": list(args)})
+
+                def visit(url):
+                    call("POST", session + "/url", {"url": url})
+
+                def expect_text(selector, expected):
+                    wait_for(lambda: execute("return document.querySelector(arguments[0])?.textContent.trim()", selector) == expected,
+                             f"Unexpected text for {selector}: expected {expected}")
+
+                visit(f"https://krillion.io:{server.server_port}/")
+                expect_text("#native", "Ежедневная игра")
+                expect_text("#live", "Settings")
+                assert execute("return document.querySelector('#answer').value") == "Example"
+                execute("document.querySelector('#native').click()")
+                assert execute("return document.querySelector('#native').dataset.clicked") == "yes"
+                execute("""
+                  const original = document.querySelector('#native');
+                  original.textContent = 'Friends';
+                """)
+                expect_text("#native", "Друзья")
+                execute("""
+                  document.querySelector('#main').append(document.querySelector('#native'));
+                  document.querySelector('#menu').remove();
+                  const nav = document.createElement('nav');
+                  const link = document.createElement('a');
+                  link.id = 'new-archive'; link.href = '/archive'; link.textContent = 'Archive';
+                  nav.append(link); document.body.prepend(nav);
+                """)
+                expect_text("#native", "Friends")
+                expect_text("#new-archive", "Архив")
+                game = call("GET", session + "/window")
+                new = call("POST", session + "/window/new", {"type": "tab"})["handle"]
+                call("POST", session + "/window", {"handle": new})
+                visit(f"moz-extension://{UUID}/{popup}")
+
+                def set_enabled(enabled):
+                    wait_for(lambda: execute("return document.querySelector('#enabled')?.disabled === false"),
+                             "Settings not ready")
+                    execute("const el = document.querySelector('#enabled'); if (el.checked !== arguments[0]) el.click()", enabled)
+                    wait_for(lambda: execute("return document.querySelector('#enabled')?.checked === arguments[0] && !document.querySelector('#enabled').disabled", enabled),
+                             "Settings update failed")
+                    call("POST", session + "/window", {"handle": game})
+
+                set_enabled(False)
+                expect_text("#new-archive", "Archive")
+                call("POST", session + "/window", {"handle": new})
+                set_enabled(True)
+                expect_text("#new-archive", "Архив")
+                execute("document.querySelector('#new-archive').setAttribute('aria-live', 'polite')")
+                expect_text("#new-archive", "Archive")
+                execute("document.querySelector('#new-archive').removeAttribute('aria-live')")
+                expect_text("#new-archive", "Архив")
+                assert execute("return document.querySelector('#answer').value") == "Example"
+                print("PASS: native input/control, exact localization, remount, opt-out, eligibility restoration")
+            finally:
+                if session:
+                    try:
+                        call("DELETE", session)
+                    except (RuntimeError, URLError):
+                        pass
+                driver.terminate()
+                try:
+                    driver.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    driver.kill()
+                    driver.wait()
+                server.shutdown()
+                server.server_close()
+
+
+if __name__ == "__main__":
+    main()

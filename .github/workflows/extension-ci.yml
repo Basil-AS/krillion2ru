@@ -13,7 +13,7 @@ concurrency:
 jobs:
   build:
     name: Build and verify (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -52,6 +52,12 @@ jobs:
       - name: Installed Chromium extension smoke
         if: matrix.node == 24
         run: pnpm run test:e2e
+      - name: Installed desktop Firefox extension smoke
+        if: matrix.node == 24
+        run: |
+          firefox --version
+          geckodriver --version
+          python3 scripts/test-gecko.py
       - name: Stage verified packages and checksums
         run: |
           mkdir -p artifacts

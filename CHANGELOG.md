@@ -8,3 +8,9 @@
 - Add unit tests, installed Chromium fixture smoke, manifest checks, Gecko lint, and CI package artifacts.
 
 This is a development candidate, not an announced or store-published release. Real Firefox/Zen/Android installation tests and live Krillion contract validation are still required.
+
+### Bootstrap follow-up
+
+- Fix navigation remount/disposal and reversible localization when React moves or replaces labels; ignore extension-owned text mutations and preserve excluded live/editable controls.
+- Introduce an independent cancellation-aware game state engine and candidate read-only Daily/verdict parsers; neither is connected to live gameplay yet.
+- Add shared synthetic browser fixtures and a real installed desktop Firefox test via geckodriver. Android and live-site checks remain separate.

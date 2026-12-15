@@ -1,6 +1,6 @@
 # Development and release engineering
 
-Status: initial blueprint and PR lifecycle checks are active. The extension CI implementation is in the phase-1 bootstrap PR: frozen install, Node 24/26, lint/typecheck/unit tests, Chrome/Firefox packages, manifest checks, web-ext lint and installed Chromium synthetic-fixture smoke. Stage packages with SHA-256 for CI artifact upload. Real Gecko/Android runtime checks and store publishing remain unimplemented acceptance gates. Never present an unconfigured pipeline as operational.
+Status: initial blueprint and PR lifecycle checks are active. The extension CI implementation is in the phase-1 bootstrap PR: frozen install, Node 24/26, lint/typecheck/unit tests, Chrome/Firefox packages, manifest checks, web-ext lint and installed Chromium synthetic-fixture smoke. A real desktop Firefox/geckodriver synthetic-fixture lane is being added in the same PR; no Android runtime pass is claimed. Stage packages with SHA-256 for CI artifact upload. Android runtime checks, live-mode validation and store publishing remain separate acceptance gates. Never present an unconfigured pipeline as operational.
 
 ## GitFlow
 

@@ -23,7 +23,8 @@
     "zip:chrome": "wxt zip -b chrome --mv3",
     "zip:firefox": "wxt zip -b firefox --mv3",
     "lint:firefox": "web-ext lint --source-dir .output/firefox-mv3",
-    "check:manifests": "node scripts/check-manifests.mjs"
+    "check:manifests": "node scripts/check-manifests.mjs",
+    "test:gecko": "python3 scripts/test-gecko.py"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

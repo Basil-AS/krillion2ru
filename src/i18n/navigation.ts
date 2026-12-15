@@ -1,6 +1,8 @@
 // Deliberately small, exact catalog. Dynamic game text is not translated here.
 const labels = new Map<string, string>([
   ["Daily Dive", "Ежедневная игра"],
+  ["Daily dive", "Ежедневная игра"],
+  ["Themed packs", "Тематические наборы"],
   ["Unlimited", "Без ограничений"],
   ["Puffer Party", "Puffer Party"],
   ["Archive", "Архив"],
