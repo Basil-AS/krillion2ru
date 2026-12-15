@@ -135,8 +135,16 @@ def main():
                     "extensions.webextensions.uuids": json.dumps({addon_id: UUID}),
                 }}
                 if android:
+                    # Mozilla geckodriver 0.37.1 documents this test-only
+                    # intent for Fenix 153+ onboarding. The disposable
+                    # emulator must open an actual browser content view.
                     options.update({"androidPackage": "org.mozilla.firefox",
-                                    "androidDeviceSerial": android})
+                                    "androidDeviceSerial": android,
+                                    "androidIntentArguments": [
+                                        "-a", "android.intent.action.VIEW",
+                                        "-d", "about:blank",
+                                        "--ez", "automationtest", "true",
+                                    ]})
                 else:
                     options["args"] = ["-headless"]
                 info = call("POST", "/session", {"capabilities": {"alwaysMatch": {
@@ -166,6 +174,19 @@ def main():
 
                 def visit(url):
                     call("POST", session + "/url", {"url": url})
+                    if android:
+                        try:
+                            wait_for(lambda: execute(
+                                "return !document.hidden && innerWidth > 0 && innerHeight > 0"),
+                                "Firefox Android has no foreground content viewport", timeout=30)
+                        except AssertionError:
+                            print("Fixture viewport:", execute("""
+                              return {visibility:document.visibilityState,
+                                width:innerWidth,height:innerHeight,
+                                visualWidth:visualViewport?.width,
+                                visualHeight:visualViewport?.height};
+                            """))
+                            raise
 
                 def expect_text(selector, expected):
                     wait_for(lambda: execute("return document.querySelector(arguments[0])?.textContent.trim()", selector) == expected,
@@ -194,39 +215,61 @@ def main():
                 expect_text("#native", "Friends")
                 expect_text("#new-archive", "Архив")
                 game = call("GET", session + "/window")
-                new = call("POST", session + "/window/new", {"type": "tab"})["handle"]
-                call("POST", session + "/window", {"handle": new})
-                visit(f"moz-extension://{UUID}/{popup}")
-                assert execute("return location.protocol") == "moz-extension:"
+                settings_url = f"moz-extension://{UUID}/{popup}"
+                game_url = f"https://krillion.io:{server.server_port}/"
+                daily_url = game_url + "?fixture=daily"
+                # Fenix does not necessarily attach a GeckoView to each
+                # newly created WebDriver browsing context. Keep the actual
+                # mobile interaction in one foreground tab. Desktop retains
+                # the cross-tab storage propagation/remount checks.
+                new = None
+                if not android:
+                    new = call("POST", session + "/window/new", {"type": "tab"})["handle"]
 
-                def set_enabled(enabled):
-                    wait_for(lambda: execute("return document.querySelector('#enabled')?.disabled === false"),
-                             "Settings not ready")
-                    execute("const el = document.querySelector('#enabled'); if (el.checked !== arguments[0]) el.click()", enabled)
-                    wait_for(lambda: execute("return document.querySelector('#enabled')?.checked === arguments[0] && !document.querySelector('#enabled').disabled", enabled),
-                             "Settings update failed")
-                    call("POST", session + "/window", {"handle": game})
+                def open_settings():
+                    if new is not None:
+                        call("POST", session + "/window", {"handle": new})
+                    visit(settings_url)
+                    assert execute("return location.protocol") == "moz-extension:"
 
-                set_enabled(False)
-                expect_text("#new-archive", "Archive")
-                call("POST", session + "/window", {"handle": new})
-                set_enabled(True)
-                expect_text("#new-archive", "Архив")
-                execute("document.querySelector('#new-archive').setAttribute('aria-live', 'polite')")
-                expect_text("#new-archive", "Archive")
-                execute("document.querySelector('#new-archive').removeAttribute('aria-live')")
-                expect_text("#new-archive", "Архив")
+                def set_preference(selector, enabled):
+                    wait_for(lambda: execute(
+                        "return document.querySelector(arguments[0])?.disabled === false", selector),
+                        "Settings not ready")
+                    execute("""
+                      const el = document.querySelector(arguments[0]);
+                      if (el.checked !== arguments[1]) el.click();
+                    """, selector, enabled)
+                    wait_for(lambda: execute("""
+                      const el = document.querySelector(arguments[0]);
+                      return el?.checked === arguments[1] && !el.disabled;
+                    """, selector, enabled), "Settings update failed")
+
+                def open_game(url=None):
+                    if new is not None:
+                        call("POST", session + "/window", {"handle": game})
+                    if android or url is not None:
+                        visit(url or game_url)
+
+                open_settings()
+                set_preference("#enabled", False)
+                open_game()
+                expect_text("#archive" if android else "#new-archive", "Archive")
+                open_settings()
+                set_preference("#enabled", True)
+                open_game()
+                link = "#archive" if android else "#new-archive"
+                expect_text(link, "Архив")
+                execute("document.querySelector(arguments[0]).setAttribute('aria-live', 'polite')", link)
+                expect_text(link, "Archive")
+                execute("document.querySelector(arguments[0]).removeAttribute('aria-live')", link)
+                expect_text(link, "Архив")
                 assert execute("return document.querySelector('#answer').value") == "Example"
                 print("PASS: native input/control, exact localization, remount, opt-out, eligibility restoration")
 
-                call("POST", session + "/window", {"handle": new})
-                wait_for(lambda: execute("return document.querySelector('#experimental-daily')?.disabled === false"),
-                         "Daily preference unavailable")
-                execute("document.querySelector('#experimental-daily').click()")
-                wait_for(lambda: execute("return document.querySelector('#experimental-daily').checked && !document.querySelector('#experimental-daily').disabled"),
-                         "Daily preference not saved")
-                call("POST", session + "/window", {"handle": game})
-                visit(f"https://krillion.io:{server.server_port}/?fixture=daily")
+                open_settings()
+                set_preference("#experimental-daily", True)
+                open_game(daily_url)
                 assert execute("return document.title") == "Synthetic daily fixture"
                 expect_text(".prompt", "Назовите фильм с женщиной в главной роли (не менее 2,000 голосов на IMDb)")
                 execute("""
@@ -297,12 +340,12 @@ def main():
                 expect_text("#clock", "20")
                 execute("document.querySelector('.prompt').textContent = 'Name a country that ends in X'")
                 expect_text(".prompt", "Name a country that ends in X")
-                call("POST", session + "/window", {"handle": new})
-                execute("document.querySelector('#experimental-daily').click()")
-                wait_for(lambda: execute("return !document.querySelector('#experimental-daily').checked && !document.querySelector('#experimental-daily').disabled"),
-                         "Daily opt-out not saved")
-                call("POST", session + "/window", {"handle": game})
+                open_settings()
+                set_preference("#experimental-daily", False)
+                open_game(daily_url if android else None)
                 wait_for(lambda: execute("return !document.querySelector('[data-kr2-daily]')"), "Daily controls not removed")
+                if android:
+                    expect_text(".prompt", "Name a movie starring a woman (2,000+ IMDb votes)")
                 print("PASS: experimental Daily template, explicit trusted insert, unknown constraint, no submission, opt-out")
             finally:
                 if session:

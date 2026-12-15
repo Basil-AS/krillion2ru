@@ -47,3 +47,5 @@ This is a development candidate, not an announced or store-published release. Re
 - Improve mobile layout and touch targets for the Daily panel; update the Android runtime fixture to verify real trusted touch insertion with viewport/hit-test diagnostics. Previous Android CI successfully booted and installed Firefox MV3, but failed on the Daily button interaction.
 
 - Add a default-off exact local native-click handoff prototype; only already-ready trusted dictionary results are substituted during the user's existing native action, without blocking or replaying submission. Add narrow touch-viewport and action-count regressions. Live React and custom keyboard handoff remain unverified.
+
+- Address the Android smoke's zero-sized viewport: use Mozilla's documented test launch intent and a single foreground Android tab, require a rendered viewport, and retain actual trusted touch and opt-out checks. Desktop cross-tab coverage is unchanged.
