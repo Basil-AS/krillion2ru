@@ -43,3 +43,5 @@ This is a development candidate, not an announced or store-published release. Re
 - Cancel pending draft work when the tab is hidden and revalidate trusted input/visibility immediately before remote fallback; handle permission API errors and close oversized response bodies. Resolve release-preflight lint warnings and document the standalone Bergamot package and model-registry/licensing verification needs.
 
 - Replace repeated fragile custom AVD provisioning with pinned Android Emulator Runner v2.38.0; retain actual Android Gecko acceptance, APK provenance and isolated fixture testing.
+
+- Improve mobile layout and touch targets for the Daily panel; update the Android runtime fixture to verify real trusted touch insertion with viewport/hit-test diagnostics. Previous Android CI successfully booted and installed Firefox MV3, but failed on the Daily button interaction.

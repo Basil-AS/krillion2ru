@@ -239,10 +239,60 @@ def main():
                 assert execute("return document.querySelector('.ds-input').value") == "Храбрая сердцем"
                 execute("document.querySelector(arguments[0]).click()", selector)
                 assert execute("return document.querySelector('.ds-input').value") == "Храбрая сердцем"
-                element = call("POST", session + "/element", {"using": "css selector", "value": selector})
-                element_id = element["element-6066-11e4-a52e-4f735466cecf"]
-                call("POST", session + "/element/" + element_id + "/click", {})
-                assert execute("return document.querySelector('.ds-input').value") == "Brave"
+                # The mobile layout viewport and native toolbar can make
+                # WebDriver's desktop-oriented element click non-interactable.
+                # Wait for the actual visible, unobstructed target; a genuine
+                # W3C touch action is required on Android, never JS .click().
+                execute("document.querySelector(arguments[0])?.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'})", selector)
+                point = None
+
+                def target_visible():
+                    nonlocal point
+                    point = execute("""
+                      const el = document.querySelector(arguments[0]);
+                      if (!el || el.hidden || el.disabled || document.hidden) return null;
+                      const r = el.getBoundingClientRect();
+                      const x = Math.floor(r.left + r.width / 2);
+                      const y = Math.floor(r.top + r.height / 2);
+                      if (r.width < 1 || r.height < 1 || x < 0 || y < 0 ||
+                          x >= innerWidth || y >= innerHeight) return null;
+                      const hit = document.elementFromPoint(x, y);
+                      return hit && el.contains(hit) ? {x, y} : null;
+                    """, selector)
+                    return point is not None
+
+                try:
+                    wait_for(target_visible, "Translation button is not visible/hit-testable")
+                except AssertionError:
+                    # Synthetic page, no account, text, URL or native profile data.
+                    print("Fixture target diagnostics:", execute("""
+                      const el = document.querySelector(arguments[0]);
+                      const r = el?.getBoundingClientRect();
+                      return {visibility:document.visibilityState,
+                        width:innerWidth,height:innerHeight,
+                        target:r ? {x:r.x,y:r.y,w:r.width,h:r.height} : null,
+                        hidden:el?.hidden,display:el ? getComputedStyle(el).display : null};
+                    """, selector))
+                    raise
+                if android:
+                    call("POST", session + "/actions", {"actions": [{
+                        "type": "pointer", "id": "fixture-finger",
+                        "parameters": {"pointerType": "touch"},
+                        "actions": [
+                            {"type": "pointerMove", "duration": 0, "origin": "viewport",
+                             "x": point["x"], "y": point["y"]},
+                            {"type": "pointerDown", "button": 0},
+                            {"type": "pause", "duration": 70},
+                            {"type": "pointerUp", "button": 0},
+                        ],
+                    }]})
+                    call("DELETE", session + "/actions")
+                else:
+                    element = call("POST", session + "/element", {"using": "css selector", "value": selector})
+                    element_id = element["element-6066-11e4-a52e-4f735466cecf"]
+                    call("POST", session + "/element/" + element_id + "/click", {})
+                wait_for(lambda: execute("return document.querySelector('.ds-input').value") == "Brave",
+                         "Trusted insert did not update the native input")
                 assert execute("return document.querySelector('.ds-dive-btn').dataset.count || null") is None
                 expect_text("#clock", "20")
                 execute("document.querySelector('.prompt').textContent = 'Name a country that ends in X'")

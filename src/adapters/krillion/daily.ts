@@ -303,13 +303,17 @@ export class DailyLocalizer {
   private createPanel(surface: Surface): void {
     const panel = this.doc.createElement("div");
     panel.setAttribute(OWN, "");
-    panel.style.cssText = "font:inherit;font-size:.8em;line-height:1.35;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;align-items:center;gap:.35em .6em";
+    panel.style.cssText = "font:inherit;font-size:.8em;line-height:1.35;overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:.35em .6em";
     const originalButton = this.doc.createElement("button");
     const preview = this.doc.createElement("button");
     const nativeButton = this.doc.createElement("button");
     for (const button of [originalButton, preview, nativeButton]) {
       button.type = "button";
-      button.style.cssText = "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:.25em .5em;cursor:pointer";
+      button.style.cssText = "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:.25em .5em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer";
+      if (this.doc.defaultView?.matchMedia("(any-pointer: coarse)").matches) {
+        button.style.minHeight = "44px";
+        button.style.minWidth = "44px";
+      }
       show(button, false);
     }
     originalButton.textContent = "Оригинал";
