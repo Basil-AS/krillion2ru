@@ -4,12 +4,14 @@ export type Settings = Readonly<{
   schemaVersion: 1;
   enabled: boolean;
   experimentalDaily: boolean;
+  remoteMyMemory: boolean;
 }>;
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
   schemaVersion: 1,
   enabled: true,
   experimentalDaily: false,
+  remoteMyMemory: false,
 });
 
 export function readSettings(value: unknown): Settings {
@@ -27,5 +29,6 @@ export function readSettings(value: unknown): Settings {
     schemaVersion: 1,
     enabled: value.enabled,
     experimentalDaily: "experimentalDaily" in value && value.experimentalDaily === true,
+    remoteMyMemory: "remoteMyMemory" in value && value.remoteMyMemory === true,
   };
 }

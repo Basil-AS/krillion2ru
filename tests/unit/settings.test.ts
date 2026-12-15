@@ -8,11 +8,16 @@ describe("settings", () => {
     }
   });
   it("preserves an explicit disabled state", () => {
-    expect(readSettings({ schemaVersion: 1, enabled: false })).toEqual({ schemaVersion: 1, enabled: false, experimentalDaily: false });
+    expect(readSettings({ schemaVersion: 1, enabled: false })).toEqual({ schemaVersion: 1, enabled: false, experimentalDaily: false, remoteMyMemory: false });
   });
   it("requires explicit opt-in for the experimental adapter", () => {
     expect(readSettings({ schemaVersion: 1, enabled: true, experimentalDaily: true }).experimentalDaily).toBe(true);
     expect(readSettings({ schemaVersion: 1, enabled: true, experimentalDaily: "true" }).experimentalDaily).toBe(false);
+  });
+  it("requires explicit consent for the remote provider", () => {
+    expect(readSettings({ schemaVersion: 1, enabled: true, experimentalDaily: true }).remoteMyMemory).toBe(false);
+    expect(readSettings({ schemaVersion: 1, enabled: true, experimentalDaily: true, remoteMyMemory: true }).remoteMyMemory).toBe(true);
+    expect(readSettings({ schemaVersion: 1, enabled: true, remoteMyMemory: "true" }).remoteMyMemory).toBe(false);
   });
   it("drops unknown fields", () => {
     expect(readSettings({ schemaVersion: 1, enabled: true, unknown: "ignored" })).toEqual(DEFAULT_SETTINGS);

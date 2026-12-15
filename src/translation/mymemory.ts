@@ -10,7 +10,7 @@ const MAX_RESPONSE = 128 * 1024;
 export function myMemoryPermissions(gecko: boolean) {
   return {
     origins: [MYMEMORY_ORIGIN],
-    ...(gecko ? { data_collection: ["websiteContent"] } : {}),
+    ...(gecko ? { data_collection: ["websiteContent" as const] } : {}),
   };
 }
 

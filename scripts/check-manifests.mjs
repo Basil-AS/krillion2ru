@@ -7,7 +7,7 @@ for (const target of ["chrome-mv3", "firefox-mv3"]) {
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/, target);
   assert.deepEqual([...(manifest.permissions ?? [])].sort(), ["storage"], target);
   assert.deepEqual(manifest.optional_permissions ?? [], [], target);
-  assert.deepEqual(manifest.optional_host_permissions ?? [], [], target);
+  assert.deepEqual(manifest.optional_host_permissions ?? [], ["https://api.mymemory.translated.net/*"], target);
   const scopes = new Set((manifest.content_scripts ?? []).flatMap((script) => script.matches ?? []));
   assert.deepEqual([...scopes], ["https://krillion.io/*"], target);
   for (const host of manifest.host_permissions ?? []) {
@@ -18,6 +18,7 @@ for (const target of ["chrome-mv3", "firefox-mv3"]) {
     assert.equal(settings?.gecko?.id, "krillion2ru@extensions.invalid");
     assert.ok(settings?.gecko_android?.strict_min_version);
     assert.deepEqual(settings?.gecko?.data_collection_permissions?.required, ["none"]);
+    assert.deepEqual(settings?.gecko?.data_collection_permissions?.optional, ["websiteContent"]);
   }
   console.log(`${target}: MV3 / scope / permissions OK`);
 }
