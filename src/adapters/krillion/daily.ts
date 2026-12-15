@@ -2,6 +2,7 @@ import { GameStateEngine, type TranslationTicket } from "../../core/game-state";
 import { resolveLocalAnswer } from "../../entities/local";
 import { type Category, translateQuestion } from "../../i18n/questions";
 import { NativeAnswerTranslator } from "../../translation/native";
+import { TranslationFailover } from "../../translation/failover";
 
 // Candidate selectors from independent extensions. Not a verified live
 // contract. Only the normal Daily root route with one compatible visible card.
@@ -62,6 +63,11 @@ function containsMatch(node: Node, selector: string): boolean {
 export class DailyLocalizer {
   private readonly state = new GameStateEngine();
   private readonly native = new NativeAnswerTranslator();
+  private readonly failover = new TranslationFailover([{
+    id: "browser-native", privacy: "local",
+    ready: () => this.native.status === "ready",
+    translate: (request, signal) => this.native.translate(request.text, request.question, signal),
+  }]);
   private readonly roots = new Map<Element, MutationObserver>();
   private enabled = false;
   private observer?: MutationObserver;
@@ -344,9 +350,9 @@ export class DailyLocalizer {
     const timer = setTimeout(() => {
       ticket.signal.removeEventListener("abort", cancel);
       if (ticket.signal.aborted) return;
-      void this.native.translate(ticket.draft, question, ticket.signal).then((value) => {
-        if (this.state.finishTranslation(ticket, value === null
-          ? { kind: "unavailable" } : { kind: "ready", equivalent: value })) {
+      void this.failover.translate({ text: ticket.draft, question }, ticket.signal).then((result) => {
+        if (this.state.finishTranslation(ticket, result === null
+          ? { kind: "unavailable" } : { kind: "ready", equivalent: result.text })) {
           this.resolveDraft();
         }
       });
@@ -407,5 +413,6 @@ export class DailyLocalizer {
     this.roots.clear();
     this.detach();
     this.native.reset();
+    this.failover.reset();
   }
 }
