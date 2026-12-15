@@ -7,6 +7,7 @@ export async function mountSettings(): Promise<void> {
   const daily = document.querySelector<HTMLInputElement>("#experimental-daily");
   const status = document.querySelector<HTMLElement>("#status");
   const remote = document.querySelector<HTMLInputElement>("#remote-mymemory");
+  const handoff = document.querySelector<HTMLInputElement>("#exact-native-handoff");
   const openOptions = document.querySelector<HTMLButtonElement>("#open-options");
   const consent = myMemoryPermissions(import.meta.env.FIREFOX);
   let remoteGranted = false;
@@ -20,6 +21,10 @@ export async function mountSettings(): Promise<void> {
     daily.checked = settings.experimentalDaily;
     toggle.disabled = busy || !available;
     daily.disabled = busy || !available || !settings.enabled;
+    if (handoff) {
+      handoff.checked = settings.exactNativeHandoff;
+      handoff.disabled = busy || !available || !settings.enabled || !settings.experimentalDaily;
+    }
     if (remote) {
       remote.checked = settings.remoteMyMemory && remoteGranted;
       remote.disabled = busy || !available || !settings.enabled || !settings.experimentalDaily;
@@ -67,7 +72,7 @@ export async function mountSettings(): Promise<void> {
     busy = false;
     render();
   }
-  const save = async (patch: Partial<Pick<Settings, "enabled" | "experimentalDaily" | "remoteMyMemory">>) => {
+  const save = async (patch: Partial<Pick<Settings, "enabled" | "experimentalDaily" | "remoteMyMemory" | "exactNativeHandoff">>) => {
     if (busy || !available) return;
     busy = true;
     const requested = revision;
@@ -90,6 +95,7 @@ export async function mountSettings(): Promise<void> {
   };
   toggle.addEventListener("change", () => { void save({ enabled: toggle.checked }); });
   daily.addEventListener("change", () => { void save({ experimentalDaily: daily.checked }); });
+  handoff?.addEventListener("change", () => { void save({ exactNativeHandoff: handoff.checked }); });
   remote?.addEventListener("change", () => {
     if (busy || !available || !settings.enabled || !settings.experimentalDaily) {
       render();

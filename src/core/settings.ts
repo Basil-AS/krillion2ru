@@ -5,6 +5,7 @@ export type Settings = Readonly<{
   enabled: boolean;
   experimentalDaily: boolean;
   remoteMyMemory: boolean;
+  exactNativeHandoff: boolean;
 }>;
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
@@ -12,6 +13,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   enabled: true,
   experimentalDaily: false,
   remoteMyMemory: false,
+  exactNativeHandoff: false,
 });
 
 export function readSettings(value: unknown): Settings {
@@ -30,5 +32,6 @@ export function readSettings(value: unknown): Settings {
     enabled: value.enabled,
     experimentalDaily: "experimentalDaily" in value && value.experimentalDaily === true,
     remoteMyMemory: "remoteMyMemory" in value && value.remoteMyMemory === true,
+    exactNativeHandoff: "exactNativeHandoff" in value && value.exactNativeHandoff === true,
   };
 }

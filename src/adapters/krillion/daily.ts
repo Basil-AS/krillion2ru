@@ -67,6 +67,7 @@ export class DailyLocalizer {
   private readonly native = new NativeAnswerTranslator();
   private readonly remote = new RemoteAnswerTranslator();
   private remoteEnabled = false;
+  private exactNativeHandoff = false;
   private readonly failover = new TranslationFailover([{
     id: "browser-native", privacy: "local",
     ready: () => this.native.status === "ready",
@@ -112,6 +113,10 @@ export class DailyLocalizer {
     } catch {
       this.failOpen();
     }
+  }
+
+  setExactNativeHandoff(enabled: boolean): void {
+    this.exactNativeHandoff = enabled;
   }
 
   setRemoteEnabled(enabled: boolean): void {
@@ -297,7 +302,44 @@ export class DailyLocalizer {
       }
       this.resolveDraft();
     }, options);
+    // Capture only an actual native button activation, before ordinary
+    // bubbling handlers. Never cancel, replay, delay or synthesize submit.
+    this.doc.defaultView?.addEventListener("click", (event) => {
+      if (!this.exactNativeHandoff || !event.isTrusted || event.defaultPrevented ||
+          event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+          !event.composedPath().includes(surface.submit)) return;
+      try {
+        this.handoffExact(surface);
+      } catch {
+        this.failOpen();
+      }
+    }, { capture: true, signal: this.listeners.signal });
     this.createPanel(surface);
+  }
+
+  private handoffExact(surface: Surface): void {
+    // Opt-in prototype: only a complete, already-ready dictionary result
+    // for the current trusted draft. Other native actions pass through.
+    if (!this.enabled || this.faulted || this.doc.hidden || this.composing ||
+        this.active !== surface || this.machinePreview || this.doc.location.pathname !== "/" ||
+        surface.submit.disabled || surface.submit.getAttribute("aria-disabled") === "true" ||
+        surface.input.disabled || surface.input.readOnly) return;
+    const draft = surface.input.value;
+    const ready = this.state.readyEquivalent();
+    if (!ready || this.trustedDraft !== draft || this.state.snapshot().draft !== draft) return;
+    const candidates = [...this.doc.querySelectorAll(CARD)];
+    if (candidates.length > 8) return;
+    const current = findSurface(candidates);
+    if (!current || !sameSurface(current, surface)) return;
+    const raw = this.change?.node === current.label && this.change.translated === current.label.data
+      ? this.change.original : current.label.data;
+    if (raw.trim() !== this.source) return;
+    const local = resolveLocalAnswer(draft, this.category);
+    if (local.kind !== "ready" || local.equivalent !== ready) return;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!setter) return;
+    setter.call(surface.input, ready);
+    surface.input.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   private createPanel(surface: Surface): void {
