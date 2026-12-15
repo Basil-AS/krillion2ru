@@ -14,3 +14,5 @@ This is a development candidate, not an announced or store-published release. Re
 - Fix navigation remount/disposal and reversible localization when React moves or replaces labels; ignore extension-owned text mutations and preserve excluded live/editable controls.
 - Introduce an independent cancellation-aware game state engine and candidate read-only Daily/verdict parsers; neither is connected to live gameplay yet.
 - Add shared synthetic browser fixtures and a real installed desktop Firefox test via geckodriver. Android and live-site checks remain separate.
+
+- Add a dedicated actual Firefox Android emulator CI lane using the production Gecko package and a fixed official Firefox APK. Compatibility remains unverified until the job passes; a physical-device run is still required for stable release.

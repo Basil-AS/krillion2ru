@@ -1,8 +1,11 @@
-"""Installed desktop Firefox smoke against a local synthetic HTTPS fixture.
+"""Installed Firefox desktop or dedicated Android emulator smoke.
 
 Requires Firefox, geckodriver and openssl. No live Krillion requests,
 external accounts, Python dependencies or changes to the production manifest.
 """
+import argparse
+import base64
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -56,13 +59,24 @@ def wait_for(check, description, timeout=15):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--android-device", help="Dedicated Android emulator only (emulator-NNNN)")
+    args = parser.parse_args()
+    android = args.android_device
+    adb = None
+    if android:
+        if not android.startswith("emulator-") or not android[9:].isdigit():
+            parser.error("Use a disposable emulator, not a personal device.")
+        adb = ["adb", "-s", android]
+        if subprocess.check_output(adb + ["shell", "getprop", "ro.kernel.qemu"], text=True).strip() != "1":
+            parser.error("The selected device is not an emulator.")
     manifest = json.loads((BUILD / "manifest.json").read_text(encoding="utf-8"))
     addon_id = manifest["browser_specific_settings"]["gecko"]["id"]
     popup = manifest["action"]["default_popup"].lstrip("/")
     binary = shutil.which("geckodriver")
     if not binary:
         binary = str(Path(os.environ["GECKOWEBDRIVER"]) / "geckodriver")
-    with tempfile.TemporaryDirectory(prefix="kr2-gecko-") as directory:
+    with tempfile.TemporaryDirectory(prefix="kr2-gecko-") as directory, ExitStack() as cleanup:
         temp = Path(directory)
         key, cert = temp / "test.key", temp / "test.pem"
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
@@ -76,6 +90,12 @@ def main():
         server.socket = context.wrap_socket(server.socket, server_side=True)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
+        cleanup.callback(server.server_close)
+        cleanup.callback(server.shutdown)
+        if adb:
+            port = f"tcp:{server.server_port}"
+            subprocess.run(adb + ["reverse", "--no-rebind", port, port], check=True)
+            cleanup.callback(subprocess.run, adb + ["reverse", "--remove", port], check=False)
         driver_port = free_port()
         base = f"http://127.0.0.1:{driver_port}"
         log = temp / "geckodriver.log"
@@ -106,25 +126,38 @@ def main():
 
             try:
                 wait_for(ready, "Geckodriver did not start")
+                options = {"prefs": {
+                    "network.dns.localDomains": "krillion.io",
+                    "network.trr.mode": 5, "network.proxy.type": 0,
+                    "network.http.http3.enable": False,
+                    "extensions.webextensions.uuids": json.dumps({addon_id: UUID}),
+                }}
+                if android:
+                    options.update({"androidPackage": "org.mozilla.firefox",
+                                    "androidDeviceSerial": android})
+                else:
+                    options["args"] = ["-headless"]
                 info = call("POST", "/session", {"capabilities": {"alwaysMatch": {
                     "browserName": "firefox", "acceptInsecureCerts": True,
-                    "moz:firefoxOptions": {"args": ["-headless"], "prefs": {
-                        "network.dns.localDomains": "krillion.io",
-                        "network.trr.mode": 5, "network.proxy.type": 0,
-                        "network.http.http3.enable": False,
-                        "extensions.webextensions.uuids": json.dumps({addon_id: UUID}),
-                    }}
+                    "moz:firefoxOptions": options
                 }}})
                 session = "/session/" + info["sessionId"]
                 # Install the actual WXT production bundle temporarily.
                 archive = shutil.make_archive(str(temp / "extension"), "zip", BUILD)
                 xpi = temp / "extension.xpi"
                 Path(archive).rename(xpi)
-                installed = call("POST", session + "/moz/addon/install",
-                                 {"path": str(xpi), "temporary": True})
+                # Base64 allows geckodriver to transfer the temporary addon
+                # onto the Android emulator (the host filesystem is separate).
+                payload = {"temporary": True}
+                if android:
+                    payload["addon"] = base64.b64encode(xpi.read_bytes()).decode("ascii")
+                else:
+                    payload["path"] = str(xpi)
+                installed = call("POST", session + "/moz/addon/install", payload)
                 if installed != addon_id:
                     raise AssertionError("Unexpected installed extension ID")
-                print("Firefox", info["capabilities"]["browserVersion"], "installed MV3 package")
+                print("Firefox", info["capabilities"]["browserVersion"],
+                      "Android emulator" if android else "Desktop", "installed MV3 package")
 
                 def execute(script, *args):
                     return call("POST", session + "/execute/sync", {"script": script, "args": list(args)})
@@ -137,6 +170,7 @@ def main():
                              f"Unexpected text for {selector}: expected {expected}")
 
                 visit(f"https://krillion.io:{server.server_port}/")
+                assert execute("return document.title") == "Synthetic navigation fixture"
                 expect_text("#native", "Ежедневная игра")
                 expect_text("#live", "Settings")
                 assert execute("return document.querySelector('#answer').value") == "Example"
@@ -194,8 +228,6 @@ def main():
                 except subprocess.TimeoutExpired:
                     driver.kill()
                     driver.wait()
-                server.shutdown()
-                server.server_close()
 
 
 if __name__ == "__main__":

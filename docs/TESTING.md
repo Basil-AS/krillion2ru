@@ -33,3 +33,7 @@ Localization regression corpus: at least 150 reviewed bilingual cases before bet
 Privacy: test no third-party network when cloud off; only allowed origin after opt-in; settings revoke permissions; keys not in content/MAIN world, cache, exports or logs. Test spoofed message rejection, maximum payloads and safe text rendering. No remote code/eval. Validate package doesn't include secrets, raw traces, unused broad permissions.
 
 Release gates: all P0 regression cases pass, required CI checks green, no known critical/high untriaged findings, manifest/package validation, actual browser smoke evidence, changelog, privacy/store disclosures reviewed. Document supported modes and known limits. If target budgets are missed, issue a measured exception with rationale; do not call performance proven.
+
+## Android emulator fixture
+
+The Android CI job provisions an isolated API 35 x86_64 emulator and installs a fixed official Firefox build. The installed production extension is tested against the same local synthetic fixture via ADB and geckodriver, not mobile viewport simulation. It verifies install, exact localization, native controls, remount and settings if the complete test succeeds. No physical-device, keyboard/IME lifecycle, live game or AMO availability claim follows from this smoke test. Use a disposable emulator only; a separately authorized physical-device acceptance session is still needed before stable release. Do not clear or modify a personal browser profile for automated testing.
