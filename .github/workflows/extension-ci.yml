@@ -1,0 +1,78 @@
+name: Extension CI
+on:
+  pull_request:
+    branches: [develop, master]
+  push:
+    branches: [develop, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: extension-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build and verify (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 26]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - name: Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Generate candidate lockfile (bootstrap only)
+        if: ${{ hashFiles('pnpm-lock.yaml') == '' }}
+        run: |
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, hashlib
+          raw = Path("pnpm-lock.yaml").read_bytes()
+          print("KR2_LOCK_SHA256 " + hashlib.sha256(raw).hexdigest())
+          encoded = base64.b64encode(raw).decode("ascii")
+          for offset in range(0, len(encoded), 1200):
+              print("KR2_LOCK " + encoded[offset:offset+1200])
+          PY
+      - name: Install exact dependency graph
+        run: pnpm install --frozen-lockfile
+      - name: Static checks
+        run: |
+          pnpm run lint
+          pnpm run typecheck
+      - name: Unit tests
+        run: pnpm test
+      - name: Build and package
+        run: |
+          pnpm run zip:chrome
+          pnpm run zip:firefox
+          pnpm run check:manifests
+          pnpm run lint:firefox
+      - name: Install Chromium test browser
+        if: matrix.node == 24
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Installed Chromium extension smoke
+        if: matrix.node == 24
+        run: pnpm run test:e2e
+      - name: Upload packages and candidate lockfile
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: extension-node-${{ matrix.node }}
+          path: |
+            .output/*.zip
+            pnpm-lock.yaml
+            test-results/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Require committed lockfile
+        run: git ls-files --error-unmatch pnpm-lock.yaml

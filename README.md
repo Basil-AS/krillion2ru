@@ -2,7 +2,7 @@
 
 Independent, local-first browser extension for Russian localization of Krillion. Not affiliated with the game publisher.
 
-**Status:** project specification; no installable extension or store listing yet.
+**Status:** 0.1.0-alpha.1 bootstrap candidate in development; no published release or store listing. Initial functionality is limited to exact navigation labels and local settings.
 
 ## Цель
 
@@ -32,3 +32,18 @@ Independent, local-first browser extension for Russian localization of Krillion.
 
 Не распространяем чужой код, игровые ресурсы или словари без необходимых прав. Лицензия на оригинальный код будет выбрана до первой публикации.
 
+
+## Разработка первого этапа
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run lint
+pnpm run typecheck
+pnpm test
+pnpm run zip:chrome
+pnpm run zip:firefox
+pnpm run check:manifests
+pnpm run lint:firefox
+```
+
+Для Android-разработки: `pnpm run dev:android` с установленными ADB и Firefox Android. Это не заменяет проверку установленной production-сборки. Сборка не переводит вопросы или ответы, не изменяет таймер, не обращается к игровым API и не передаёт данные третьим сторонам. Кандидат совместимости Gecko 140/Android 142 требует проверки на реальных версиях. Если lockfile отсутствует в первом bootstrap-коммите, CI создаёт кандидат и блокирует merge до его фиксации.
