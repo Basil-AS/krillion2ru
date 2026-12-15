@@ -80,7 +80,10 @@ def main():
         base = f"http://127.0.0.1:{driver_port}"
         log = temp / "geckodriver.log"
         with log.open("wb") as stream:
-            driver = subprocess.Popen([binary, "--host", "127.0.0.1", "--port", str(driver_port)],
+            # Firefox 153+ requires explicit system access for WebDriver to open
+            # an extension-owned options/popup page. This is limited to the
+            # isolated, loopback-only test driver, never production Firefox.
+            driver = subprocess.Popen([binary, "--allow-system-access", "--host", "127.0.0.1", "--port", str(driver_port)],
                                       stdout=stream, stderr=subprocess.STDOUT)
             session = None
 
@@ -158,6 +161,7 @@ def main():
                 new = call("POST", session + "/window/new", {"type": "tab"})["handle"]
                 call("POST", session + "/window", {"handle": new})
                 visit(f"moz-extension://{UUID}/{popup}")
+                assert execute("return location.protocol") == "moz-extension:"
 
                 def set_enabled(enabled):
                     wait_for(lambda: execute("return document.querySelector('#enabled')?.disabled === false"),
