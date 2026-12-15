@@ -6,6 +6,12 @@ describe("complete question templates", () => {
     expect(translateQuestion("Name a country?")).toEqual({ text: "Назовите страну?", category: "country" });
     expect(translateQuestion("Name a movie")).toEqual({ text: "Назовите фильм", category: "film" });
   });
+  it("preserves reviewed exclusions and date restrictions", () => {
+    expect(translateQuestion("Name a landlocked country")).toEqual({ text: "Назовите страну без выхода к морю", category: "country" });
+    expect(translateQuestion("Name a film released before 1980")).toEqual({ text: "Назовите фильм, выпущенный до 1980 года", category: "film" });
+    expect(translateQuestion("Name a non-fiction book")).toEqual({ text: "Назовите нехудожественную книгу", category: "general" });
+    expect(translateQuestion("Name a landlocked country except in Europe")).toBeNull();
+  });
   it("preserves the full vote requirement", () => {
     expect(translateQuestion("Name a movie starring a woman (2,000+ IMDb votes)")).toEqual({
       text: "Назовите фильм с женщиной в главной роли (не менее 2,000 голосов на IMDb)", category: "film",

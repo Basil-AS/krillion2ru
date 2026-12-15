@@ -20,6 +20,16 @@ const SIMPLE = new Map<string, QuestionTranslation>([
   ["name a vegetable", { text: "Назовите овощ", category: "general" }],
   ["name a musical instrument", { text: "Назовите музыкальный инструмент", category: "general" }],
   ["name something that floats", { text: "Назовите то, что держится на плаву", category: "general" }],
+  ["name a landlocked country", { text: "Назовите страну без выхода к морю", category: "country" }],
+  ["name an island country", { text: "Назовите островное государство", category: "country" }],
+  ["name a country in south america", { text: "Назовите страну в Южной Америке", category: "country" }],
+  ["name a language spoken in africa", { text: "Назовите язык, на котором говорят в Африке", category: "language" }],
+  ["name an extinct animal", { text: "Назовите вымершее животное", category: "animal" }],
+  ["name an animal that lives underground", { text: "Назовите животное, которое живёт под землёй", category: "animal" }],
+  ["name a silent film", { text: "Назовите немой фильм", category: "film" }],
+  ["name a film released before 1980", { text: "Назовите фильм, выпущенный до 1980 года", category: "film" }],
+  ["name a non-fiction book", { text: "Назовите нехудожественную книгу", category: "general" }],
+  ["name something you can recycle", { text: "Назовите то, что можно сдать на переработку", category: "general" }],
 ]);
 
 export function translateQuestion(source: string): QuestionTranslation | null {

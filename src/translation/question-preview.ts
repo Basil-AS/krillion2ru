@@ -1,0 +1,100 @@
+import { NativeTextTranslator, type NativeStatus } from "./native";
+
+type Outcome = "idle" | "pending" | "ready" | "unavailable";
+
+export type QuestionPreview = Readonly<{
+  source: string | null;
+  model: NativeStatus;
+  outcome: Outcome;
+  text: string | null;
+}>;
+
+function eligible(source: string | null): source is string {
+  return source !== null && source.length <= 4096 && /[A-Za-z]/u.test(source) &&
+    !/[\u0400-\u04ff]/u.test(source);
+}
+
+// A separate model/session for public, visible EN -> RU question text.
+// No network provider, no gameplay state mutation and no eager preparation.
+export class QuestionPreviewController {
+  private source: string | null = null;
+  private outcome: Outcome = "idle";
+  private text: string | null = null;
+  private pending?: AbortController;
+
+  constructor(
+    private readonly changed: () => void,
+    private readonly model = new NativeTextTranslator(undefined, "en-ru"),
+  ) {}
+
+  snapshot(): QuestionPreview {
+    return { source: this.source, model: this.model.status, outcome: this.outcome, text: this.text };
+  }
+
+  setSource(source: string | null): void {
+    const next = eligible(source) ? source : null;
+    if (next === this.source) return;
+    this.cancel();
+    this.source = next;
+    this.start();
+    this.changed();
+  }
+
+  // Call only in the trusted UI click, without an intervening await.
+  activate(): void {
+    if (!this.source || this.model.status === "unsupported" ||
+        this.model.status === "preparing" || this.outcome === "pending") return;
+    if (this.model.status === "ready") {
+      if (this.outcome !== "unavailable") return;
+      this.cancel();
+      this.start();
+      this.changed();
+      return;
+    }
+    const task = this.model.prepare();
+    this.changed();
+    void task.then(() => {
+      this.start();
+      this.changed();
+    });
+  }
+
+  private start(): void {
+    const source = this.source;
+    if (!source || this.model.status !== "ready" || this.outcome !== "idle") return;
+    const cached = this.model.cached(source, "");
+    if (cached !== null) {
+      this.outcome = "ready";
+      this.text = cached;
+      return;
+    }
+    const controller = new AbortController();
+    this.pending = controller;
+    this.outcome = "pending";
+    void this.model.translate(source, "", controller.signal).then((text) => {
+      this.finish(controller, text);
+    }, () => this.finish(controller, null));
+  }
+
+  private finish(controller: AbortController, text: string | null): void {
+    if (this.pending !== controller || controller.signal.aborted) return;
+    this.pending = undefined;
+    this.text = text;
+    this.outcome = text === null ? "unavailable" : "ready";
+    this.changed();
+  }
+
+  private cancel(): void {
+    this.pending?.abort();
+    this.pending = undefined;
+    this.outcome = "idle";
+    this.text = null;
+  }
+
+  reset(): void {
+    this.cancel();
+    this.source = null;
+    this.model.reset();
+    this.changed();
+  }
+}

@@ -2,6 +2,7 @@ import { GameStateEngine, type TranslationTicket } from "../../core/game-state";
 import { resolveLocalAnswer } from "../../entities/local";
 import { type Category, translateQuestion } from "../../i18n/questions";
 import { NativeAnswerTranslator } from "../../translation/native";
+import { QuestionPreviewController } from "../../translation/question-preview";
 import { TranslationFailover } from "../../translation/failover";
 import { MYMEMORY_ID } from "../../translation/mymemory";
 import { RemoteAnswerTranslator } from "../../translation/remote-client";
@@ -65,6 +66,7 @@ function containsMatch(node: Node, selector: string): boolean {
 export class DailyLocalizer {
   private readonly state = new GameStateEngine();
   private readonly native = new NativeAnswerTranslator();
+  private readonly questionTranslation = new QuestionPreviewController(() => this.renderQuestion());
   private readonly remote = new RemoteAnswerTranslator();
   private remoteEnabled = false;
   private exactNativeHandoff = false;
@@ -92,6 +94,8 @@ export class DailyLocalizer {
   private preview?: HTMLButtonElement;
   private status?: HTMLSpanElement;
   private nativeButton?: HTMLButtonElement;
+  private questionButton?: HTMLButtonElement;
+  private questionPreview?: HTMLSpanElement;
   private machinePreview = false;
   private machineProvider = "";
   private source = "";
@@ -109,6 +113,7 @@ export class DailyLocalizer {
     try {
       // Cancel work for the hidden tab, retaining the actual user's input.
       this.state.setDraft("", this.composing);
+      this.questionTranslation.setSource(null);
       this.renderDraft(null, "");
     } catch {
       this.failOpen();
@@ -227,6 +232,7 @@ export class DailyLocalizer {
   private refreshUnsafe(): void {
     const onDaily = this.doc.location.pathname === "/";
     if (!onDaily) {
+      this.questionTranslation.reset();
       this.native.reset();
       this.remote.reset();
       this.failover.reset();
@@ -269,6 +275,8 @@ export class DailyLocalizer {
     }
     if (this.originalButton) show(this.originalButton, !!this.change);
     if (this.panel && this.panel.parentElement !== surface.prompt.parentElement) surface.prompt.after(this.panel);
+    this.questionTranslation.setSource(!this.doc.hidden && !this.change ? source : null);
+    this.renderQuestion();
     this.resolveDraft();
   }
 
@@ -349,7 +357,8 @@ export class DailyLocalizer {
     const originalButton = this.doc.createElement("button");
     const preview = this.doc.createElement("button");
     const nativeButton = this.doc.createElement("button");
-    for (const button of [originalButton, preview, nativeButton]) {
+    const questionButton = this.doc.createElement("button");
+    for (const button of [originalButton, preview, nativeButton, questionButton]) {
       button.type = "button";
       button.style.cssText = "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:.25em .5em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer";
       if (this.doc.defaultView?.matchMedia("(any-pointer: coarse)").matches) {
@@ -367,7 +376,20 @@ export class DailyLocalizer {
     status.setAttribute("role", "status");
     show(status, false);
     nativeButton.title = "Браузер может загрузить языковую модель. Текст переводится средствами браузера, без внешнего API расширения.";
-    panel.append(originalButton, original, preview, status, nativeButton);
+    const questionPreview = this.doc.createElement("span");
+    questionPreview.lang = "ru";
+    questionPreview.style.flexBasis = "100%";
+    questionPreview.setAttribute("aria-live", "polite");
+    show(questionPreview, false);
+    questionButton.title = "Подготовить локальную модель английский — русский. Оригинальный вопрос останется видимым.";
+    panel.append(originalButton, original, preview, status, nativeButton, questionButton, questionPreview);
+    questionButton.addEventListener("click", (event) => {
+      if (!event.isTrusted || !this.enabled || !this.active || this.doc.hidden) return;
+      const previous = this.active;
+      this.refresh();
+      if (previous !== this.active || this.change || !this.questionTranslation.snapshot().source) return;
+      this.questionTranslation.activate();
+    });
     nativeButton.addEventListener("click", (event) => {
       if (!event.isTrusted || !this.enabled || !this.active) return;
       const previous = this.active;
@@ -411,6 +433,8 @@ export class DailyLocalizer {
     this.preview = preview;
     this.status = status;
     this.nativeButton = nativeButton;
+    this.questionButton = questionButton;
+    this.questionPreview = questionPreview;
     surface.prompt.after(panel);
   }
 
@@ -517,7 +541,34 @@ export class DailyLocalizer {
         nativeStatus === "failed" ? "Повторить подготовку перевода" : "Подготовить локальный перевод";
       if (this.nativeButton.textContent !== text) this.nativeButton.textContent = text;
     }
-    this.panel.style.display = this.change || equivalent !== null || message || showSetup ? "flex" : "none";
+    this.renderPanelVisibility();
+  }
+
+  private renderQuestion(): void {
+    if (!this.questionButton || !this.questionPreview) return;
+    const result = this.questionTranslation.snapshot();
+    const eligible = !!result.source && !!this.active && this.active.label.data.trim() === result.source &&
+      !this.change && this.enabled && !this.doc.hidden && this.doc.location.pathname === "/";
+    const supported = eligible && result.model !== "unsupported";
+    const showButton = supported && (result.model !== "ready" || result.outcome === "unavailable");
+    show(this.questionButton, showButton);
+    this.questionButton.disabled = result.model === "preparing";
+    const buttonText = result.model === "preparing" ? "Подготовка перевода вопроса…" :
+      result.model === "failed" || result.outcome === "unavailable" ? "Повторить перевод вопроса" : "Подготовить перевод вопросов";
+    if (this.questionButton.textContent !== buttonText) this.questionButton.textContent = buttonText;
+    const text = supported && result.outcome === "ready" && result.text
+      ? `Машинный перевод вопроса: ${result.text}`
+      : supported && result.outcome === "pending" ? "Перевод вопроса…" : "";
+    show(this.questionPreview, !!text);
+    if (this.questionPreview.textContent !== text) this.questionPreview.textContent = text;
+    this.renderPanelVisibility();
+  }
+
+  private renderPanelVisibility(): void {
+    if (!this.panel) return;
+    this.panel.style.display = [...this.panel.children].some(
+      (child) => child instanceof HTMLElement && !child.hidden,
+    ) ? "flex" : "none";
   }
 
   private restorePrompt(): void {
@@ -527,6 +578,7 @@ export class DailyLocalizer {
   }
 
   private detach(): void {
+    this.questionTranslation.setSource(null);
     this.listeners?.abort();
     this.listeners = undefined;
     this.restorePrompt();
@@ -537,6 +589,8 @@ export class DailyLocalizer {
     this.preview = undefined;
     this.status = undefined;
     this.nativeButton = undefined;
+    this.questionButton = undefined;
+    this.questionPreview = undefined;
     this.machinePreview = false;
     this.machineProvider = "";
     this.active = null;
@@ -554,6 +608,7 @@ export class DailyLocalizer {
     for (const observer of this.roots.values()) observer.disconnect();
     this.roots.clear();
     this.detach();
+    this.questionTranslation.reset();
     this.native.reset();
     this.remote.reset();
     this.failover.reset();

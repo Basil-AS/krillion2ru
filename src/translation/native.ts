@@ -1,4 +1,4 @@
-// Optional browser-provided RU -> EN translation. No network client,
+// Optional browser-provided bidirectional translation. No network client,
 // third-party provider, account, permission escalation or eager download.
 export interface NativeInstance {
   translate(text: string, options: { signal: AbortSignal }): Promise<string>;
@@ -7,8 +7,8 @@ export interface NativeInstance {
 
 export interface NativeFactory {
   create(options: {
-    sourceLanguage: "ru";
-    targetLanguage: "en";
+    sourceLanguage: "ru" | "en";
+    targetLanguage: "ru" | "en";
     signal: AbortSignal;
   }): Promise<NativeInstance>;
 }
@@ -76,16 +76,27 @@ const TTL_MS = 10 * 60 * 1000;
 const SETUP_TIMEOUT = 120_000;
 const REQUEST_TIMEOUT = 800;
 
-function validInput(text: string, question: string): boolean {
-  return typeof text === "string" && text.length <= 1024 && !!text.trim() &&
-    typeof question === "string" && question.length <= 4096;
+export type NativeDirection = "ru-en" | "en-ru";
+
+function validInput(text: string, question: string, direction: NativeDirection): boolean {
+  return typeof text === "string" && text.length <= (direction === "en-ru" ? 4096 : 1024) &&
+    !!text.trim() && typeof question === "string" && question.length <= 4096;
 }
 
-function cleanResult(value: unknown): string | null {
-  if (typeof value !== "string" || value.length > 1024) return null;
+function cleanResult(value: unknown, direction: NativeDirection, source: string): string | null {
+  if (typeof value !== "string" || value.length > (direction === "en-ru" ? 4096 : 1024)) return null;
   const text = value.trim();
-  // Do not present an untranslated Cyrillic value as a ready English answer.
-  if (!text || !/[A-Za-z]/u.test(text) || /[\u0400-\u04ff]/u.test(text)) return null;
+  if (!text) return null;
+  if (direction === "ru-en") {
+    if (!/[A-Za-z]/u.test(text) || /[\u0400-\u04ff]/u.test(text)) return null;
+  } else {
+    if (!/[а-яё]/iu.test(text)) return null;
+    // Conservative numeric guard; formatting changes may be rejected.
+    // The original question remains visible even if this check passes:
+    // numbers alone cannot certify semantic constraints or negations.
+    const numbers = (input: string) => input.match(/[0-9]+(?:[.,][0-9]+)*/gu) ?? [];
+    if (JSON.stringify(numbers(text)) !== JSON.stringify(numbers(source))) return null;
+  }
   for (const character of text) {
     const code = character.charCodeAt(0);
     if (code < 32 || code === 127) return null;
@@ -93,7 +104,7 @@ function cleanResult(value: unknown): string | null {
   return text;
 }
 
-export class NativeAnswerTranslator {
+export class NativeTextTranslator {
   private instance?: NativeInstance;
   private lifetime?: AbortController;
   private setup?: Promise<boolean>;
@@ -101,7 +112,10 @@ export class NativeAnswerTranslator {
   private failed = false;
   private readonly cache = new Map<string, CacheEntry>();
 
-  constructor(private readonly factory = detectNativeTranslator(globalThis)) {}
+  constructor(
+    private readonly factory = detectNativeTranslator(globalThis),
+    private readonly direction: NativeDirection = "ru-en",
+  ) {}
 
   get status(): NativeStatus {
     if (!this.factory) return "unsupported";
@@ -121,7 +135,8 @@ export class NativeAnswerTranslator {
     this.lifetime = lifetime;
     this.failed = false;
     const task = within(lifetime.signal, SETUP_TIMEOUT, (signal) => factory.create({
-      sourceLanguage: "ru", targetLanguage: "en", signal,
+      sourceLanguage: this.direction === "ru-en" ? "ru" : "en",
+      targetLanguage: this.direction === "ru-en" ? "en" : "ru", signal,
     }), destroy).then((instance) => {
       if (this.lifetime !== lifetime || lifetime.signal.aborted) {
         if (instance) destroy(instance);
@@ -142,7 +157,7 @@ export class NativeAnswerTranslator {
   }
 
   cached(text: string, question: string): string | null {
-    if (!this.instance || !validInput(text, question)) return null;
+    if (!this.instance || !validInput(text, question, this.direction)) return null;
     const key = JSON.stringify([text, question]);
     const entry = this.cache.get(key);
     if (!entry) return null;
@@ -155,7 +170,7 @@ export class NativeAnswerTranslator {
   async translate(text: string, question: string, signal: AbortSignal): Promise<string | null> {
     const instance = this.instance;
     const lifetime = this.lifetime;
-    if (!instance || !lifetime || signal.aborted || !validInput(text, question)) return null;
+    if (!instance || !lifetime || signal.aborted || !validInput(text, question, this.direction)) return null;
     const cached = this.cached(text, question);
     if (cached !== null) return cached;
     // The question is only a local cache discriminator, not sent to any
@@ -176,7 +191,7 @@ export class NativeAnswerTranslator {
       }
     });
     if (combined.aborted || this.instance !== instance) return null;
-    const result = cleanResult(value);
+    const result = cleanResult(value, this.direction, text);
     if (result === null) return null;
     const key = JSON.stringify([text, question]);
     this.cache.delete(key);
@@ -201,3 +216,6 @@ export class NativeAnswerTranslator {
     if (instance) destroy(instance);
   }
 }
+
+// Retain the existing answer-provider import while sharing lifecycle logic.
+export { NativeTextTranslator as NativeAnswerTranslator };

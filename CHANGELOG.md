@@ -49,3 +49,5 @@ This is a development candidate, not an announced or store-published release. Re
 - Add a default-off exact local native-click handoff prototype; only already-ready trusted dictionary results are substituted during the user's existing native action, without blocking or replaying submission. Add narrow touch-viewport and action-count regressions. Live React and custom keyboard handoff remain unverified.
 
 - Address the Android smoke's zero-sized viewport: use Mozilla's documented test launch intent and a single foreground Android tab, require a rendered viewport, and retain actual trusted touch and opt-out checks. Desktop cross-tab coverage is unchanged.
+
+- Extend the local whole-question catalog and add a separate optional native EN→RU question preview, with explicit model preparation, numeric preservation guard, cancellation and original question retained. No remote question transmission; Gecko without the public model API stays template-only until the independent offline engine is integrated.
