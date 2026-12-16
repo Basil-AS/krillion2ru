@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Synthetic daily fixture</title><link rel="icon" href="data:,"></head>
+<body>
+<main>
+<section class="ds-card">
+  <p class="prompt">Name a movie starring a woman (2,000+ IMDb votes)</p>
+  <input class="ds-input" aria-label="Your answer" type="text">
+  <button class="ds-dive-btn" type="button" onclick="this.dataset.answer = document.querySelector('.ds-input').value; this.dataset.count = String(Number(this.dataset.count || 0) + 1)">Dive</button>
+  <output id="clock">20</output>
+</section>
+</main>
+</body>
+</html>

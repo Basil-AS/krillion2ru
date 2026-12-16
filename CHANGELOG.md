@@ -1,0 +1,59 @@
+# Changelog
+
+## Unreleased — 0.1.0-alpha.1 candidate
+
+- Establish WXT MV3 build targets for Chrome and Firefox, including a candidate Android compatibility declaration.
+- Add a small exact navigation-label catalog and reversible root-scoped DOM localization.
+- Add responsive local enable/disable settings with synchronized state and no external translation requests.
+- Add unit tests, installed Chromium fixture smoke, manifest checks, Gecko lint, and CI package artifacts.
+
+This is a development candidate, not an announced or store-published release. Real Firefox/Zen/Android installation tests and live Krillion contract validation are still required.
+
+### Bootstrap follow-up
+
+- Fix navigation remount/disposal and reversible localization when React moves or replaces labels; ignore extension-owned text mutations and preserve excluded live/editable controls.
+- Introduce an independent cancellation-aware game state engine and candidate read-only Daily/verdict parsers; neither is connected to live gameplay yet.
+- Add shared synthetic browser fixtures and a real installed desktop Firefox test via geckodriver. Android and live-site checks remain separate.
+
+- Add a dedicated actual Firefox Android emulator CI lane using the production Gecko package and a fixed official Firefox APK. Compatibility remains unverified until the job passes; a physical-device run is still required for stable release.
+
+- Fix Android CI provisioning: install platform-tools and the emulator explicitly and configure PATH; verify the fixed test APK digest.
+
+### Local Daily vertical slice
+
+- Add opt-in candidate Daily DOM adapter with scoped lifecycle, reversible full-template question localization and an accessible original-text control.
+- Add independent local contextual entity index with exact matching, year disambiguation, Unicode normalization and provenance. Only explicit user insertion; no automatic native submit, no external translation or game requests.
+- Add unit and installed Chromium/Gecko synthetic coverage for constraints, ambiguity, draft/IME, stale round, opt-in and safe restoration. Actual live Krillion compatibility and Android runtime acceptance remain open.
+
+- Harden Android cold boot: supported software rendering, explicit ADB server startup and acceleration check, process liveness and bounded readiness checks, and startup diagnostics on failure.
+
+- Add an optional browser-native RU→EN translation path behind explicit model preparation. Exact entity matches and ambiguity take priority, cache hits are immediate, fresh inference is coalesced and bounded, stale results are discarded, and the per-tab cache is cleared on opt-out. Machine results require explicit insertion and native submission remains untouched. Real browser model availability is not yet certified.
+
+- Route generic native translation through a consent-aware bounded failover contract, with sequential fallback, circuit breaking and unfinished-call isolation. Add simulated provider fault tests. Disable only the experimental adapter on unexpected refresh/draft failures. Firefox Bergamot offline integration is planned, not shipped in this slice.
+- Align the Chrome store credential name with repository configuration; keep identifiers out of public code. Remove invalid direct-QEMU library preflight while retaining emulator startup validation.
+
+- Fix Android CI AVD discovery by using one explicitly scoped directory and validating the SDK launcher sees the created virtual device before starting it.
+
+- Add an optional documented MyMemory network fallback, no account/key required: explicit per-provider consent, optional exact host and Gecko data permission, fixed background API boundary, bounded response/quota/cache, cancellation, provider attribution and no gameplay traffic. Default remains local-only. Add parser and broker tests; actual live provider and physical Android acceptance pending.
+
+- Add protected-master, manually dispatched read-only AMO/CWS authorization preflight using existing secret names and separate environments; synthetic signing/API tests in normal CI. No upload or publication, no PR secrets.
+
+- Restrict remote transfer to the currently trusted user-entered draft in the visible Daily tab; add a browser integration fixture exercising the actual message/broker/cache flow with an isolated synthetic provider.
+
+- Cancel pending draft work when the tab is hidden and revalidate trusted input/visibility immediately before remote fallback; handle permission API errors and close oversized response bodies. Resolve release-preflight lint warnings and document the standalone Bergamot package and model-registry/licensing verification needs.
+
+- Replace repeated fragile custom AVD provisioning with pinned Android Emulator Runner v2.38.0; retain actual Android Gecko acceptance, APK provenance and isolated fixture testing.
+
+- Improve mobile layout and touch targets for the Daily panel; update the Android runtime fixture to verify real trusted touch insertion with viewport/hit-test diagnostics. Previous Android CI successfully booted and installed Firefox MV3, but failed on the Daily button interaction.
+
+- Add a default-off exact local native-click handoff prototype; only already-ready trusted dictionary results are substituted during the user's existing native action, without blocking or replaying submission. Add narrow touch-viewport and action-count regressions. Live React and custom keyboard handoff remain unverified.
+
+- Address the Android smoke's zero-sized viewport: use Mozilla's documented test launch intent and a single foreground Android tab, require a rendered viewport, and retain actual trusted touch and opt-out checks. Desktop cross-tab coverage is unchanged.
+
+- Extend the local whole-question catalog and add a separate optional native EN→RU question preview, with explicit model preparation, numeric preservation guard, cancellation and original question retained. No remote question transmission; Gecko without the public model API stays template-only until the independent offline engine is integrated.
+
+- Verified real Firefox Android 161.0 runtime on API 35 (run 49654614216), including trusted touch insertion and opt-out. Add separate declared-minimum Firefox 140.0 desktop and 142.0 Android compatibility checks with official archive verification and exact session version assertions; no minimum-version pass claimed yet.
+
+- Verified exact Firefox 140.0 desktop runtime. Pin authenticated Firefox Android 142.0 APK bytes, version-scope the Fenix automation workaround, add one targeted pre-test resource-error retry and safe activation diagnostics for the failed Android minimum-version lane. Keep both mobile acceptance tests mandatory.
+
+- Recheck provider readiness and remote consent at actual fallback invocation, and invalidate in-flight results across failover reset without releasing occupied slots. Add regressions for consent/readiness loss and stale results after reset.

@@ -25,3 +25,5 @@ fixtures/private/
 diagnostics/
 browser-profile/
 .DS_Store
+
+artifacts/

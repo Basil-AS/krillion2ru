@@ -1,0 +1,83 @@
+name: Extension CI
+on:
+  pull_request:
+    branches: [develop, master]
+  push:
+    branches: [develop, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: extension-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build and verify (Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 26]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - name: Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Require committed lockfile
+        run: git ls-files --error-unmatch pnpm-lock.yaml
+      - name: Install exact dependency graph
+        run: pnpm install --frozen-lockfile
+      - name: Static checks
+        run: |
+          pnpm run lint
+          pnpm run typecheck
+      - name: Unit tests
+        run: |
+          pnpm test
+          node --test tests/release/*.test.mjs
+      - name: Build and package
+        run: |
+          pnpm run zip:chrome
+          pnpm run zip:firefox
+          pnpm run check:manifests
+          pnpm run lint:firefox
+      - name: Install Chromium test browser
+        if: matrix.node == 24
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Installed Chromium extension smoke
+        if: matrix.node == 24
+        run: pnpm run test:e2e
+      - name: Installed desktop Firefox extension smoke
+        if: matrix.node == 24
+        run: |
+          firefox --version
+          geckodriver --version
+          python3 scripts/test-gecko.py
+      - name: Declared minimum desktop Firefox runtime
+        if: matrix.node == 24
+        run: |
+          bash -n scripts/ci-firefox-minimum.sh
+          bash scripts/ci-firefox-minimum.sh
+      - name: Stage verified packages and checksums
+        run: |
+          mkdir -p artifacts
+          cp .output/*.zip artifacts/
+          test "$(find artifacts -name '*.zip' | wc -l)" -ge 3
+          (cd artifacts && sha256sum *.zip > SHA256SUMS)
+      - name: Upload packages and test reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: extension-node-${{ matrix.node }}
+          path: |
+            artifacts/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 7
