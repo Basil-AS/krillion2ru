@@ -16,7 +16,8 @@ for (const target of ["chrome-mv3", "firefox-mv3"]) {
   if (target === "firefox-mv3") {
     const settings = manifest.browser_specific_settings;
     assert.equal(settings?.gecko?.id, "krillion2ru@extensions.invalid");
-    assert.ok(settings?.gecko_android?.strict_min_version);
+    assert.equal(settings?.gecko?.strict_min_version, "140.0");
+    assert.equal(settings?.gecko_android?.strict_min_version, "142.0");
     assert.deepEqual(settings?.gecko?.data_collection_permissions?.required, ["none"]);
     assert.deepEqual(settings?.gecko?.data_collection_permissions?.optional, ["websiteContent"]);
   }

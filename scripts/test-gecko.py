@@ -63,7 +63,13 @@ def wait_for(check, description, timeout=15):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--android-device", help="Dedicated Android emulator only (emulator-NNNN)")
+    parser.add_argument("--firefox-binary", type=Path, help="Explicit desktop test binary")
+    parser.add_argument("--expect-version", help="Require the exact browser version (no accidental runner fallback)")
     args = parser.parse_args()
+    if args.android_device and args.firefox_binary:
+        parser.error("Choose either desktop binary or Android device.")
+    if args.firefox_binary and not args.firefox_binary.is_file():
+        parser.error("Desktop test binary does not exist.")
     android = args.android_device
     adb = None
     if android:
@@ -147,11 +153,16 @@ def main():
                                     ]})
                 else:
                     options["args"] = ["-headless"]
+                    if args.firefox_binary:
+                        options["binary"] = str(args.firefox_binary.resolve())
                 info = call("POST", "/session", {"capabilities": {"alwaysMatch": {
                     "browserName": "firefox", "acceptInsecureCerts": True,
                     "moz:firefoxOptions": options
                 }}})
                 session = "/session/" + info["sessionId"]
+                actual_version = info["capabilities"]["browserVersion"]
+                if args.expect_version and actual_version != args.expect_version:
+                    raise AssertionError(f"Expected Firefox {args.expect_version}; got {actual_version}")
                 # Install the actual WXT production bundle temporarily.
                 archive = shutil.make_archive(str(temp / "extension"), "zip", BUILD)
                 xpi = temp / "extension.xpi"

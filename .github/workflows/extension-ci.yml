@@ -60,6 +60,11 @@ jobs:
           firefox --version
           geckodriver --version
           python3 scripts/test-gecko.py
+      - name: Declared minimum desktop Firefox runtime
+        if: matrix.node == 24
+        run: |
+          bash -n scripts/ci-firefox-minimum.sh
+          bash scripts/ci-firefox-minimum.sh
       - name: Stage verified packages and checksums
         run: |
           mkdir -p artifacts

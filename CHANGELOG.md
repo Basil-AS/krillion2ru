@@ -51,3 +51,5 @@ This is a development candidate, not an announced or store-published release. Re
 - Address the Android smoke's zero-sized viewport: use Mozilla's documented test launch intent and a single foreground Android tab, require a rendered viewport, and retain actual trusted touch and opt-out checks. Desktop cross-tab coverage is unchanged.
 
 - Extend the local whole-question catalog and add a separate optional native EN→RU question preview, with explicit model preparation, numeric preservation guard, cancellation and original question retained. No remote question transmission; Gecko without the public model API stays template-only until the independent offline engine is integrated.
+
+- Verified real Firefox Android 161.0 runtime on API 35 (run 49654614216), including trusted touch insertion and opt-out. Add separate declared-minimum Firefox 140.0 desktop and 142.0 Android compatibility checks with official archive verification and exact session version assertions; no minimum-version pass claimed yet.
