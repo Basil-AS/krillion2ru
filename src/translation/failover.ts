@@ -11,7 +11,7 @@ export interface TranslationProvider {
 export type ProviderResult = Readonly<{ provider: string; text: string }>;
 type Health = { busy: boolean; failures: number; retryAt: number };
 type Attempt = Readonly<{ kind: "ok"; value: string }> |
-  Readonly<{ kind: "failed" | "aborted" }>;
+  Readonly<{ kind: "failed" | "aborted" | "skipped" }>;
 
 function validOutput(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 1024 ||
@@ -30,6 +30,7 @@ const COOLDOWN = 30_000;
 // provider. No parallel races, hidden retries, or automatic remote consent.
 export class TranslationFailover {
   private readonly health = new Map<string, Health>();
+  private generation = 0;
 
   constructor(private readonly providers: readonly TranslationProvider[]) {
     for (const provider of providers) {
@@ -47,26 +48,32 @@ export class TranslationFailover {
     if (signal.aborted || !request.text.trim() || request.text.length > 1024 ||
         request.question.length > 4096 || !Number.isFinite(budgetMs) || budgetMs <= 0) return null;
     const deadline = performance.now() + Math.min(budgetMs, 800);
-    const candidates = this.providers.filter((provider) => {
-      if (provider.privacy === "remote" && !allowedRemote.has(provider.id)) return false;
-      const health = this.health.get(provider.id);
-      if (!health || health.busy || health.retryAt > Date.now()) return false;
+    const generation = this.generation;
+    const eligible = (provider: TranslationProvider) => {
+      if (generation !== this.generation || signal.aborted ||
+          (provider.privacy === "remote" && !allowedRemote.has(provider.id))) return false;
       try {
         return provider.ready();
       } catch {
         return false;
       }
+    };
+    const candidates = this.providers.filter((provider) => {
+      const health = this.health.get(provider.id);
+      return !!health && !health.busy && health.retryAt <= Date.now() && eligible(provider);
     });
     for (const [index, provider] of candidates.entries()) {
-      if (signal.aborted) return null;
+      if (signal.aborted || generation !== this.generation) return null;
       // Recheck because another request may have started during a previous attempt.
       const health = this.health.get(provider.id);
       if (!health || health.busy || health.retryAt > Date.now()) continue;
       const remaining = Math.floor(deadline - performance.now());
       if (remaining <= 0) return null;
       const slice = Math.max(1, Math.floor(remaining / (candidates.length - index)));
-      const result = await this.attempt(provider, health, request, signal, slice);
-      if (signal.aborted || result.kind === "aborted") return null;
+      const result = await this.attempt(provider, health, request, signal, slice,
+        () => eligible(provider));
+      if (signal.aborted || generation !== this.generation || result.kind === "aborted") return null;
+      if (result.kind === "skipped") continue;
       if (result.kind === "ok") {
         health.failures = 0;
         health.retryAt = 0;
@@ -84,6 +91,7 @@ export class TranslationFailover {
     request: TranslationRequest,
     parent: AbortSignal,
     milliseconds: number,
+    eligible: () => boolean,
   ): Promise<Attempt> {
     if (parent.aborted) return Promise.resolve({ kind: "aborted" });
     health.busy = true;
@@ -110,6 +118,12 @@ export class TranslationFailover {
       // A broken provider ignoring abort cannot accumulate further requests.
       void Promise.resolve().then(() => {
         if (controller.signal.aborted) return null;
+        // Availability and consent may change while a previous provider
+        // is pending. Recheck at invocation, not only during selection.
+        if (!eligible()) {
+          finish({ kind: "skipped" });
+          return null;
+        }
         return provider.translate(request, controller.signal);
       }).then((value) => {
         if (validOutput(value) && !controller.signal.aborted) {
@@ -128,6 +142,7 @@ export class TranslationFailover {
   // Clear circuit history on explicit re-enable, without releasing unfinished
   // calls. Callers must also cancel their own tickets on disable/navigation.
   reset(): void {
+    this.generation += 1;
     for (const health of this.health.values()) {
       health.failures = 0;
       health.retryAt = 0;

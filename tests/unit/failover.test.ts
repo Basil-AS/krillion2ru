@@ -108,6 +108,39 @@ describe("bounded translation failover", () => {
     expect(await pending).toBeNull();
   });
 
+  it("does not call a fallback whose readiness or consent disappeared during the first attempt", async () => {
+    const a = provider("a", null);
+    const unavailable = provider("unavailable", "wrong");
+    const remote = provider("remote", "wrong", "remote");
+    const b = provider("b", "valid");
+    const consent = new Set(["remote"]);
+    a.translate.mockImplementationOnce(async () => {
+      unavailable.ready.mockReturnValue(false);
+      consent.delete("remote");
+      return null;
+    });
+    const chain = new TranslationFailover([a, unavailable, remote, b]);
+    expect(await chain.translate(request, signal(), consent)).toEqual({ provider: "b", text: "valid" });
+    expect(unavailable.translate).not.toHaveBeenCalled();
+    expect(remote.translate).not.toHaveBeenCalled();
+  });
+
+  it("invalidates old results on reset without releasing a busy provider", async () => {
+    const a = provider("a", null);
+    const b = provider("b", "valid");
+    let complete: ((value: string) => void) | undefined;
+    a.translate.mockImplementationOnce(() => new Promise((resolve) => { complete = resolve; }));
+    const chain = new TranslationFailover([a, b]);
+    const old = chain.translate(request, signal());
+    await Promise.resolve();
+    chain.reset();
+    expect(await chain.translate(request, signal())).toEqual({ provider: "b", text: "valid" });
+    expect(a.translate).toHaveBeenCalledTimes(1);
+    complete?.("stale");
+    expect(await old).toBeNull();
+    expect(b.translate).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects duplicated provider identities", () => {
     const a: TranslationProvider = provider("a", null);
     expect(() => new TranslationFailover([a, a])).toThrow();
