@@ -44,14 +44,11 @@ expected_signer='a78b62a5165b4494b2fead9e76a280d22d937fee6251aece599446b2ea319b0
 mapfile -t signer_digests < <(printf '%s\n' "$certs" | awk '/Signer.*certificate SHA-256 digest:/ {print tolower($NF)}' | sort -u)
 test "${#signer_digests[@]}" -eq 1
 test "${signer_digests[0]}" = "$expected_signer"
-if [[ "$FIREFOX_VERSION" == 161.0 ]]; then
-  printf '%s  %s\n' 'ca722f43138d3d53617c6353d7f8ce296ef1898eed8a3c6ee227d74a7110c249' "$apk" | sha256sum --check
-else
-  # The minimum-version test dependency is authenticated by the pinned
-  # APK signer. Record the observed bytes for a subsequent exact digest pin.
-  printf 'Firefox Android %s APK SHA-256: ' "$FIREFOX_VERSION"
-  sha256sum "$apk" | awk '{print $1}'
-fi
+case "$FIREFOX_VERSION" in
+  142.0) digest='dbdedba5a837dda6e3f0eabb357b8fc01342623d5bb9004258e6cb936cab1fec' ;;
+  161.0) digest='ca722f43138d3d53617c6353d7f8ce296ef1898eed8a3c6ee227d74a7110c249' ;;
+esac
+printf '%s  %s\n' "$digest" "$apk" | sha256sum --check
 "${adb_cmd[@]}" install "$apk"
 "${adb_cmd[@]}" shell pm list packages org.mozilla.firefox | grep -Fx 'package:org.mozilla.firefox'
 geckodriver --version

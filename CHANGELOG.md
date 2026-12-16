@@ -53,3 +53,5 @@ This is a development candidate, not an announced or store-published release. Re
 - Extend the local whole-question catalog and add a separate optional native EN→RU question preview, with explicit model preparation, numeric preservation guard, cancellation and original question retained. No remote question transmission; Gecko without the public model API stays template-only until the independent offline engine is integrated.
 
 - Verified real Firefox Android 161.0 runtime on API 35 (run 49654614216), including trusted touch insertion and opt-out. Add separate declared-minimum Firefox 140.0 desktop and 142.0 Android compatibility checks with official archive verification and exact session version assertions; no minimum-version pass claimed yet.
+
+- Verified exact Firefox 140.0 desktop runtime. Pin authenticated Firefox Android 142.0 APK bytes, version-scope the Fenix automation workaround, add one targeted pre-test resource-error retry and safe activation diagnostics for the failed Android minimum-version lane. Keep both mobile acceptance tests mandatory.

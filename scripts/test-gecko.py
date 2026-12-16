@@ -145,20 +145,38 @@ def main():
                     # intent for Fenix 153+ onboarding. The disposable
                     # emulator must open an actual browser content view.
                     options.update({"androidPackage": "org.mozilla.firefox",
-                                    "androidDeviceSerial": android,
-                                    "androidIntentArguments": [
-                                        "-a", "android.intent.action.VIEW",
-                                        "-d", "about:blank",
-                                        "--ez", "automationtest", "true",
-                                    ]})
+                                    "androidDeviceSerial": android})
+                    # The documented workaround is for 153+. Do not assume
+                    # that older Fenix builds implement the test intent.
+                    if not args.expect_version or int(args.expect_version.split(".")[0]) >= 153:
+                        options["androidIntentArguments"] = [
+                            "-a", "android.intent.action.VIEW",
+                            "-d", "about:blank",
+                            "--ez", "automationtest", "true",
+                        ]
                 else:
                     options["args"] = ["-headless"]
                     if args.firefox_binary:
                         options["binary"] = str(args.firefox_binary.resolve())
-                info = call("POST", "/session", {"capabilities": {"alwaysMatch": {
+                capabilities = {"capabilities": {"alwaysMatch": {
                     "browserName": "firefox", "acceptInsecureCerts": True,
                     "moz:firefoxOptions": options
-                }}})
+                }}}
+                try:
+                    info = call("POST", "/session", capabilities)
+                except RuntimeError as error:
+                    # One retry of the specifically observed host launch
+                    # resource error, before any extension/test assertion.
+                    # Never retry a failed runtime assertion as success.
+                    if not adb or "Could not launch Android" not in str(error) or "os error 11" not in str(error):
+                        raise
+                    print("Transient Android session launch resource error; one isolated retry")
+                    subprocess.run(adb + ["shell", "am", "force-stop", "org.mozilla.firefox"],
+                                   check=True, timeout=30)
+                    time.sleep(3)
+                    subprocess.run(adb + ["get-state"], check=True, timeout=10)
+                    wait_for(ready, "Geckodriver did not recover after launch failure")
+                    info = call("POST", "/session", capabilities)
                 session = "/session/" + info["sessionId"]
                 actual_version = info["capabilities"]["browserVersion"]
                 if args.expect_version and actual_version != args.expect_version:
@@ -205,7 +223,41 @@ def main():
 
                 visit(f"https://krillion.io:{server.server_port}/")
                 assert execute("return document.title") == "Synthetic navigation fixture"
-                expect_text("#native", "Ежедневная игра")
+                try:
+                    expect_text("#native", "Ежедневная игра")
+                except AssertionError:
+                    # Categorize an installation that succeeds but does not
+                    # activate. Inspect only the isolated extension's own
+                    # page and the already-declared Krillion host permission.
+                    # Never grant permissions or alter the production build
+                    # to make a failed compatibility check pass.
+                    try:
+                        visit(f"moz-extension://{UUID}/{popup}")
+                        diagnostic = execute("""
+                          return (async () => {
+                            const result = {
+                              extensionPage: location.protocol === "moz-extension:",
+                              storageReadable: false,
+                              sitePermission: null,
+                              backgroundReady: false
+                            };
+                            try {
+                              if (typeof browser === "undefined") return result;
+                              await browser.storage.local.get("krillion2ru.settings.v1");
+                              result.storageReadable = true;
+                              result.sitePermission = await browser.permissions.contains({
+                                origins: ["https://krillion.io/*"]
+                              });
+                              const health = await browser.runtime.sendMessage({type:"health"});
+                              result.backgroundReady = health?.status === "ready";
+                            } catch {}
+                            return result;
+                          })();
+                        """)
+                        print("Extension activation diagnostics:", diagnostic)
+                    except (RuntimeError, AssertionError, URLError):
+                        print("Extension activation diagnostics: unavailable")
+                    raise
                 expect_text("#live", "Settings")
                 assert execute("return document.querySelector('#answer').value") == "Example"
                 execute("document.querySelector('#native').click()")
