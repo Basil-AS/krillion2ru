@@ -1,0 +1,48 @@
+:root {
+  color-scheme: light dark;
+  font: 14px/1.5 system-ui, sans-serif;
+  color: light-dark(#202124, #ebedf0);
+  background: light-dark(#fff, #202124);
+}
+body {
+  margin: 0;
+  min-width: 240px;
+}
+main {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 440px;
+  padding: 16px;
+  margin: auto;
+}
+h1 {
+  font-size: 17px;
+  margin: 0 0 12px;
+}
+p {
+  margin: 10px 0;
+}
+label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+input {
+  accent-color: #078679;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+:focus-visible {
+  outline: 2px solid #078679;
+  outline-offset: 3px;
+}
+small, #status, #health {
+  font-size: 12px;
+  color: light-dark(#52565c, #b6bcc5);
+}
+
+h2 { font-size: 15px; margin: 16px 0 6px; }
+button { font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 4px; padding: 6px 10px; cursor: pointer; min-height: 36px; }
+a { color: inherit; text-decoration: underline; }

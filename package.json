@@ -1,0 +1,38 @@
+{
+  "name": "krillion2ru",
+  "private": true,
+  "version": "0.1.0-alpha.1",
+  "description": "Independent local-first Russian localization for Krillion",
+  "type": "module",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=24 <27"
+  },
+  "scripts": {
+    "dev": "wxt -b chrome --mv3",
+    "dev:firefox": "wxt -b firefox --mv3",
+    "dev:android": "wxt -b firefox-android",
+    "prepare:types": "wxt prepare",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "lint": "biome lint src entrypoints tests wxt.config.ts vitest.config.ts",
+    "format": "biome format --write src entrypoints tests wxt.config.ts vitest.config.ts",
+    "test": "vitest run",
+    "test:e2e": "playwright test tests/e2e",
+    "build:chrome": "wxt build -b chrome --mv3",
+    "build:firefox": "wxt build -b firefox --mv3",
+    "zip:chrome": "wxt zip -b chrome --mv3",
+    "zip:firefox": "wxt zip -b firefox --mv3",
+    "lint:firefox": "web-ext lint --source-dir .output/firefox-mv3",
+    "check:manifests": "node scripts/check-manifests.mjs",
+    "test:gecko": "python3 scripts/test-gecko.py"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.0",
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "web-ext": "10.10.0",
+    "wxt": "0.21.5"
+  }
+}
