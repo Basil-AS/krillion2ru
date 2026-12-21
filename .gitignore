@@ -22,7 +22,7 @@ test-results/
 *.db
 data/private/
 fixtures/private/
-diagnostics/
+/diagnostics/
 browser-profile/
 .DS_Store
 
