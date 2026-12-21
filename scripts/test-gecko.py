@@ -185,11 +185,35 @@ def main():
                 archive = shutil.make_archive(str(temp / "extension"), "zip", BUILD)
                 xpi = temp / "extension.xpi"
                 Path(archive).rename(xpi)
-                # Base64 allows geckodriver to transfer the temporary addon
-                # onto the Android emulator (the host filesystem is separate).
+                # On Firefox 142.0, Marionette's Addon.installWithBase64 deletes
+                # the temporary XPI file in a finally block right after install,
+                # preventing isolated content processes from reading content
+                # scripts from the JAR. Pushing the XPI into the disposable
+                # emulator profile and installing by path keeps the archive
+                # readable for the whole test session across 142.0 and 161.0+.
                 payload = {"temporary": True}
-                if android:
-                    payload["addon"] = base64.b64encode(xpi.read_bytes()).decode("ascii")
+                if adb:
+                    remote_profile = info["capabilities"].get("moz:profile")
+                    if (
+                        not isinstance(remote_profile, str)
+                        or not remote_profile.startswith("/")
+                        or "geckodriver-profile" not in remote_profile
+                    ):
+                        raise AssertionError(f"Unexpected Android profile path: {remote_profile!r}")
+                    remote_xpi = remote_profile.rstrip("/") + "/krillion2ru-temporary.xpi"
+                    subprocess.run(
+                        adb + ["push", str(xpi), remote_xpi],
+                        check=True,
+                        stdout=subprocess.DEVNULL,
+                    )
+                    cleanup.callback(
+                        subprocess.run,
+                        adb + ["shell", "rm", "-f", remote_xpi],
+                        check=False,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    payload["path"] = remote_xpi
                 else:
                     payload["path"] = str(xpi)
                 installed = call("POST", session + "/moz/addon/install", payload)

@@ -57,3 +57,5 @@ This is a development candidate, not an announced or store-published release. Re
 - Verified exact Firefox 140.0 desktop runtime. Pin authenticated Firefox Android 142.0 APK bytes, version-scope the Fenix automation workaround, add one targeted pre-test resource-error retry and safe activation diagnostics for the failed Android minimum-version lane. Keep both mobile acceptance tests mandatory.
 
 - Recheck provider readiness and remote consent at actual fallback invocation, and invalidate in-flight results across failover reset without releasing occupied slots. Add regressions for consent/readiness loss and stale results after reset.
+- Fix Firefox Android 142.0 temporary add-on installation in `scripts/test-gecko.py` by pushing the production `.xpi` into the disposable emulator `moz:profile` and installing by path (`Addon.installWithPath`), avoiding 142.0's `installWithBase64` archive deletion before content script loading.
+
