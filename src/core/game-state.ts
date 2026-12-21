@@ -7,9 +7,16 @@ export type RoundObservation = Readonly<{
   question: string;
 }>;
 
+export type AmbiguousCandidate = Readonly<{
+  equivalent: string;
+  label: string;
+  year?: number;
+  source: string;
+}>;
+
 export type TranslationResult =
   | Readonly<{ kind: "ready"; equivalent: string }>
-  | Readonly<{ kind: "ambiguous" }>
+  | Readonly<{ kind: "ambiguous"; candidates?: readonly AmbiguousCandidate[] }>
   | Readonly<{ kind: "unavailable" }>;
 
 export type TranslationTicket = Readonly<{
@@ -117,9 +124,19 @@ export class GameStateEngine {
       return false;
     }
     this.pending = undefined;
-    this.translation = result.kind === "ready"
-      ? { kind: "ready", equivalent: result.equivalent }
-      : { kind: result.kind };
+    if (result.kind === "ready") {
+      this.translation = { kind: "ready", equivalent: result.equivalent };
+    } else if (result.kind === "ambiguous") {
+      const candidates = result.candidates
+        ?.filter((item) => validText(item.equivalent, MAX_DRAFT) && validText(item.label, MAX_DRAFT))
+        .slice(0, 4)
+        .map((item) => ({ ...item }));
+      this.translation = candidates && candidates.length > 0
+        ? { kind: "ambiguous", candidates }
+        : { kind: "ambiguous" };
+    } else {
+      this.translation = { kind: "unavailable" };
+    }
     return true;
   }
 

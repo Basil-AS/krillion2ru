@@ -12,11 +12,26 @@ export default defineBackground(() => {
       await browser.permissions.contains(consent);
   });
 
+  const updateBadge = (enabled: boolean) => {
+    const action = browser.action;
+    if (!action || typeof action.setBadgeText !== "function") return;
+    void action.setBadgeText({ text: enabled ? "RU" : "" }).catch(() => {});
+    if (typeof action.setBadgeBackgroundColor === "function") {
+      void action.setBadgeBackgroundColor({ color: enabled ? "#0e7490" : "#64748b" }).catch(() => {});
+    }
+  };
+
+  void browser.storage.local.get(SETTINGS_KEY).then(
+    (stored) => updateBadge(readSettings(stored[SETTINGS_KEY]).enabled),
+    () => {},
+  );
+
   // Losing permission or turning the feature off aborts active HTTP work.
   browser.permissions.onRemoved.addListener(() => broker.revoke());
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !(SETTINGS_KEY in changes)) return;
     const settings = readSettings(changes[SETTINGS_KEY]?.newValue);
+    updateBadge(settings.enabled);
     if (!settings.enabled || !settings.experimentalDaily || !settings.remoteMyMemory) broker.revoke();
   });
 
