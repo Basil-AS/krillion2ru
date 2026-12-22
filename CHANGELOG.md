@@ -69,5 +69,7 @@ This is a development candidate, not an announced or store-published release. Re
 - Add completed-round review parser, lazy `IntersectionObserver` localizer (`src/adapters/krillion/review.ts`), and explicit JSON v1 / formula-safe UTF-8 BOM CSV exporters (`src/review/export.ts`).
 - Redesign Popup and Options UI (`src/ui/settings.css`, `src/ui/settings.ts`) for WCAG 2.2 AA (light/dark, `prefers-contrast: more`, `prefers-reduced-motion`, 44px coarse touch targets, 320px zero-overflow), adding `displayMode`, mode toggles, Bergamot `ru-en`/`en-ru` download/import/delete manager, L2 cache purge, redacted diagnostics export, and settings reset.
 - Add automated bundle/archive budget enforcement (`scripts/check-budgets.mjs`), 1,000-iteration warm hot-path microbenchmarks (`tests/unit/perf-budget.test.ts`), and WCAG contrast/keyboard/idle-route E2E tests (`tests/e2e/a11y-and-theme.spec.ts`).
+- Add root MIT `LICENSE`, third-party `NOTICE.md` (MPL-2.0 Bergamot v0.6.0 + CC0 Wikidata), deterministic monotonic SemVer→MV3 `manifest.version` mapper (`scripts/version-map.mjs`), CycloneDX 1.5 / SPDX 2.3 SBOM + `SHA256SUMS.txt` generator (`scripts/generate-sbom.mjs`), and release engineering tests (`tests/release/release-engineering.test.mjs`).
+- Upgrade `.github/workflows/extension-ci.yml` (pnpm caching, budget enforcement, SBOM, Windows/macOS cross-OS matrix), add tag-driven `.github/workflows/release.yml`, and overhaul `README.md`.
 
 

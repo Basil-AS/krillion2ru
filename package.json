@@ -25,6 +25,7 @@
     "lint:firefox": "web-ext lint --source-dir .output/firefox-mv3",
     "check:manifests": "node scripts/check-manifests.mjs",
     "check:budgets": "node scripts/check-budgets.mjs",
+    "build:sbom": "node scripts/generate-sbom.mjs",
     "test:gecko": "python3 scripts/test-gecko.py"
   },
   "devDependencies": {

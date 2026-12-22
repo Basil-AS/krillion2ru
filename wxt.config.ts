@@ -1,4 +1,9 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "wxt";
+import { semverToManifestVersion } from "./scripts/version-map.mjs";
+
+const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
+const manifestVersion = semverToManifestVersion(pkg.version);
 
 export default defineConfig({
   zip: {
@@ -7,6 +12,8 @@ export default defineConfig({
   manifest: ({ browser }) => ({
     name: "Krillion2RU",
     description: "Independent local-first Russian localization for Krillion.",
+    version: manifestVersion,
+    ...(browser === "chrome" ? { version_name: pkg.version } : {}),
     default_locale: "ru",
     icons: {
       16: "icons/icon-16.png",
