@@ -8,13 +8,29 @@
   <body>
     <main>
       <h1>Krillion2RU</h1>
-      <label><input id="enabled" type="checkbox" disabled> Русский интерфейс</label>
-      <label><input id="experimental-daily" type="checkbox" disabled> Экспериментальный перевод Daily Dive</label>
-      <p>Локальные шаблоны, словарь и поддерживаемая нативная модель. Штатная отправка ответа остаётся под управлением игры.</p>
-      <button id="open-options" type="button">Переводчики и настройки</button>
-      <p id="status" role="status">Загрузка настроек…</p>
-      <p id="health" aria-live="polite"></p>
-      <small>0.1.0 alpha · Независимое расширение</small>
+      <section class="card" aria-label="Основные настройки">
+        <label class="toggle"><input id="enabled" type="checkbox" disabled> Русский интерфейс</label>
+        <label class="toggle"><input id="experimental-daily" type="checkbox" disabled> Экспериментальный перевод Daily Dive</label>
+        <p>Также поддерживает Unlimited, Archive и Packs.</p>
+        <label class="toggle"><input id="party-enabled" type="checkbox" disabled> Puffer Party (только чтение)</label>
+        <label class="toggle"><input id="review-enabled" type="checkbox" disabled> Разбор завершённых раундов и экспорт</label>
+        <label class="field">
+          <span>Режим отображения вопросов</span>
+          <select id="display-mode" disabled>
+            <option value="ru">Русский (оригинал по кнопке)</option>
+            <option value="bilingual">Двуязычный (RU + EN)</option>
+            <option value="original">Только оригинал (EN)</option>
+          </select>
+        </label>
+      </section>
+      <div class="row">
+        <button id="open-options" class="primary" type="button">Переводчики, Bergamot и настройки</button>
+      </div>
+      <div class="status-bar">
+        <p id="status" role="status">Загрузка настроек…</p>
+        <p id="health" aria-live="polite"></p>
+      </div>
+      <small>Независимое локальное расширение для krillion.io</small>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

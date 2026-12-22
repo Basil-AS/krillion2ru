@@ -67,5 +67,7 @@ This is a development candidate, not an announced or store-published release. Re
 - Add route registry (`src/adapters/krillion/registry.ts`) extending single-player gameplay localization and per-route session isolation across Daily (`/`), Unlimited (`/unlimited/*`), Archive (`/archive*`), and Packs (`/packs*`), while keeping `/party*` excluded from remote transfer.
 - Add read-only reversible Puffer Party adapter (`src/adapters/krillion/party.ts`) localizing `.pf-root` lobby/HUD/prompts while strictly excluding player names (`.pf-name`), chat (`.pf-chat-list`), inputs, and timers.
 - Add completed-round review parser, lazy `IntersectionObserver` localizer (`src/adapters/krillion/review.ts`), and explicit JSON v1 / formula-safe UTF-8 BOM CSV exporters (`src/review/export.ts`).
+- Redesign Popup and Options UI (`src/ui/settings.css`, `src/ui/settings.ts`) for WCAG 2.2 AA (light/dark, `prefers-contrast: more`, `prefers-reduced-motion`, 44px coarse touch targets, 320px zero-overflow), adding `displayMode`, mode toggles, Bergamot `ru-en`/`en-ru` download/import/delete manager, L2 cache purge, redacted diagnostics export, and settings reset.
+- Add automated bundle/archive budget enforcement (`scripts/check-budgets.mjs`), 1,000-iteration warm hot-path microbenchmarks (`tests/unit/perf-budget.test.ts`), and WCAG contrast/keyboard/idle-route E2E tests (`tests/e2e/a11y-and-theme.spec.ts`).
 
 
