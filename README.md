@@ -1,59 +1,127 @@
 # Krillion2RU
 
-Independent, local-first browser extension for Russian localization of Krillion. Not affiliated with the game publisher.
+[![Extension CI](https://github.com/Basil-AS/krillion2ru/actions/workflows/extension-ci.yml/badge.svg)](https://github.com/Basil-AS/krillion2ru/actions/workflows/extension-ci.yml)
+[![Firefox Android Runtime](https://github.com/Basil-AS/krillion2ru/actions/workflows/android-runtime.yml/badge.svg)](https://github.com/Basil-AS/krillion2ru/actions/workflows/android-runtime.yml)
+[![Release](https://img.shields.io/github/v/release/Basil-AS/krillion2ru?include_prereleases)](https://github.com/Basil-AS/krillion2ru/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Manifest V3](https://img.shields.io/badge/Manifest-V3-0e7490.svg)](wxt.config.ts)
 
-**Status:** 0.1.0-alpha.1 bootstrap candidate in development; no published release or store listing. Initial functionality covers exact navigation labels, local settings and an opt-in experimental Daily DOM adapter with a small independent local phrase/entity catalog.
+Независимое локальное MV3-расширение русской локализации для [`https://krillion.io/`](https://krillion.io/) с поддержкой **Chrome Desktop**, **Firefox Desktop (140+)**, **Firefox Android (142+)** и **Zen Browser**.
 
-## Цель
+> **English summary**: Independent, local-first MV3 browser extension for Russian localization of `krillion.io`. Features a deterministic question template catalog, a CC0/Wikidata factual entity index (220+ entries) with explicit ambiguity resolution, an optional offline Mozilla Bergamot v0.6.0 (WASM, MPL-2.0) translation engine, multi-mode support (Daily, Unlimited, Archive, Packs, read-only Puffer Party), completed-round review & JSON/CSV export, and strict privacy isolation. Zero answer generation, zero gameplay automation, zero telemetry.
 
-Играть на русском языке без ощущения отдельного переводчика: естественный интерфейс, мгновенная локализация, корректное сопоставление русских названий с оригинальными, сохранение штатных правил и действий игры. Без автоматического решения вопросов, подмены результатов, обхода ограничений или скрытой отправки ответов.
+---
 
-Скорость, бесшовность и исследование фактического протокола Krillion — обязательные критерии. Пользователь вводит свой ответ по-русски и подтверждает его штатной кнопкой или клавишей отправки без обязательного дополнительного шага для однозначного готового перевода. Расширение сохраняет ограничения, таймер, коррекции и результаты оригинальной игры.
+## Возможности
 
-## Документация
+| Модуль | Описание | Сетевые запросы |
+|---|---|---|
+| **Навигация и хром** | Обратимая локализация меню и `aria-label` на `krillion.io` с мгновенным отключением | Нет |
+| **Вопросы и ограничения** | 90+ шаблонов с сохранением годов, десятилетий, диапазонов, порогов IMDb и англоязычного wordplay | Нет |
+| **Индекс сущностей (CC0)** | 220+ фактологических записей (фильмы, книги, страны, игры, музыка, наука) с кнопками выбора при неоднозначности | Нет |
+| **Режимы отображения** | `Русский` (оригинал по кнопке), `Двуязычный (RU + EN)`, `Только оригинал (EN)` | Нет |
+| **Подстановка в одно действие** | Опциональная подстановка готового однозначного словарного ответа по штатному `Dive` / `Enter` | Нет |
+| **Офлайн-перевод Bergamot** | Встроенный движок Mozilla Bergamot v0.6.0 (WASM, MPL-2.0) + загружаемые по клику модели `ru-en` / `en-ru` с проверкой SHA-256 и локальным импортом | Только при явном скачивании весов модели |
+| **Кэш L1 + L2 (IndexedDB)** | Синхронный L1-кэш вкладки + персистентный L2-кэш в IndexedDB расширения (512 записей / 7 дней, LRU) | Нет |
+| **Резервный MyMemory (opt-in)** | Явно включаемый резервный переводчик с отдельным разрешением хоста и строгим локальным лимитом | Только при явном согласии пользователя |
+| **Все режимы Krillion** | Одиночные раунды (`Daily`, `Unlimited`, `Archive`, `Packs`) + read-only `Puffer Party` (без имён и чата) | Нет (для Party сеть всегда заблокирована) |
+| **Разбор и экспорт** | Ленивый перевод завершённых раундов (`.ds-done` / `.ds-reveal`) и экспорт в JSON v1 и UTF-8 BOM CSV (защита от формул) | Нет |
+| **Доступность (WCAG 2.2 AA)** | Светлая/тёмная темы, `prefers-contrast: more`, `prefers-reduced-motion`, touch-цели `≥ 44px`, ширина `320px` без переполнения | Нет |
 
-- [PROJECT.md](PROJECT.md) — продукт, функциональные требования, критерии готовности.
-- [ARCHITECTURE.md](ARCHITECTURE.md) — стек, границы модулей, протоколы и данные.
-- [DESIGN.md](DESIGN.md) — интерфейс, доступность, состояния.
-- [ROADMAP.md](ROADMAP.md) — этапы и порядок реализации.
-- [Исследование Krillion](docs/KRILLION-RESEARCH.md) — источники, подтверждённые механизмы и пробелы.
-- [Программа интеграционного исследования](docs/INTEGRATION-RESEARCH.md) — карта протокола, проверка режимов, фикстуры и обнаружение изменений.
-- [Референсные проекты](docs/REFERENCE-PROJECTS.md) — конкретные исходники, инженерные решения, выбор стека и ограничения.
-- [Быстрый путь и Android](docs/PERFORMANCE.md) — бюджет задержек, планировщик, ввод, кэш и мобильная приёмка.
-- [CI/CD и магазины](docs/CI-CD.md) — GitFlow, тесты, публикация и секреты.
-- [Тестирование](docs/TESTING.md) — измеримые условия приёмки.
-- [Конфиденциальность](docs/PRIVACY.md) — границы данных и разрешений.
-- [CONTRIBUTING.md](CONTRIBUTING.md) и [AGENTS.md](AGENTS.md) — правила разработки.
-- [SECURITY.md](SECURITY.md) — сообщения об уязвимостях.
+---
 
-## Платформы
+## Поддерживаемые браузеры и статус проверки
 
-Обязательные платформы с первой альфы: Firefox Desktop, Firefox Android и Chrome Desktop; совместимость Firefox-сборки с Zen проверяется с начала разработки. Все четыре платформы проходят приёмку перед 1.0.0. Edge — следующий приоритет. Manifest V3, единая кодовая база, мобильная совместимость без отдельного форка.
+| Платформа | Сборка | Автоматическая проверка | Статус |
+|---|---|---|---|
+| **Chrome / Chromium Desktop** | `*-chrome.zip` (MV3) | Playwright E2E (7 спецификаций), проверка манифеста и бюджетов | Проверено в CI |
+| **Firefox Desktop 140+** | `*-firefox.zip` (MV3) | `web-ext lint` (0/0/0), Gecko 140.0 + актуальный Firefox в CI | Проверено в CI |
+| **Firefox Android 142+** | `*-firefox.zip` (MV3) | Эмулятор API 35 с установленными APK 142.0 и 161.0 в CI | Проверено в эмуляторе CI; тест на физическом ARM64-телефоне требуется до `1.0.0` |
+| **Zen Browser** | `*-firefox.zip` (MV3) | Совместимый Gecko MV3 пакет | Требует ручной проверки до `1.0.0` |
 
-Не распространяем чужой код, игровые ресурсы или словари без необходимых прав. Лицензия на оригинальный код будет выбрана до первой публикации.
+---
 
+## Быстрая установка
 
-## Разработка первого этапа
+### Из готовых релизов GitHub (рекомендуется)
+
+Скачайте архив нужного браузера со страницы [Releases](https://github.com/Basil-AS/krillion2ru/releases) и проверьте контрольную сумму:
 
 ```bash
-pnpm install --frozen-lockfile
-pnpm run lint
-pnpm run typecheck
-pnpm test
-pnpm run zip:chrome
-pnpm run zip:firefox
-pnpm run check:manifests
-pnpm run lint:firefox
+sha256sum -c SHA256SUMS.txt
 ```
 
-Для Android-разработки: `pnpm run dev:android` с установленными ADB и Firefox Android. Это не заменяет проверку установленной production-сборки. Экспериментальный режим Daily Dive включается в настройках отдельно: поддерживаемые вопросы локализуются, известное название можно явно перенести в штатное поле. Это ограниченный локальный каталог, а не универсальный переводчик. Сборка не изменяет таймер, не отправляет ответы автоматически, не обращается к игровым API и не передаёт данные третьим сторонам. Кандидат совместимости Gecko 140/Android 142 требует проверки на реальных версиях. Граф зависимостей зафиксирован в pnpm-lock.yaml; CI использует только frozen install. ZIP-пакеты Chrome/Firefox, архив исходников и SHA-256 публикуются как артефакты успешных CI-сборок.
+- **Chrome / Chromium (Linux / Windows / macOS)**:
+  1. Распакуйте `krillion2ru-*-chrome.zip`.
+  2. Откройте `chrome://extensions/`, включите «Режим разработчика» (Developer mode).
+  3. Нажмите «Загрузить распакованное расширение» и выберите распакованную папку.
+- **Firefox Desktop 140+ / Zen Browser**:
+  1. Откройте `about:debugging#/runtime/this-firefox`.
+  2. Нажмите «Загрузить временное дополнение» и выберите `krillion2ru-*-firefox.zip` (или `manifest.json` из распакованной папки).
+- **Firefox Android 142+**:
+  1. Для локальной отладки через `adb`: `pnpm run dev:android` или `web-ext run --target=firefox-android`.
+  2. Установка подписанного дополнения из AMO станет доступна после первичной публикации листинга мейнтейнером.
 
-Ядро игрового состояния подключено к экспериментальному DOM-адаптеру Daily; кандидатные сетевые парсеры пока независимы. Текущие селекторы и API оригинальной игры ещё требуют живой проверки. Для проверки установленного desktop Firefox: `pnpm run build:firefox && pnpm run test:gecko` (требуются Firefox, geckodriver, Python 3 и openssl). Тест использует только локальную синтетическую HTTPS-страницу, не настоящую игру.
+### Сборка из исходников (Linux / Windows / macOS)
 
-Android CI: отдельный `Firefox Android smoke` запускает настоящий Firefox на одноразовом эмуляторе Android API 35. Локальный сценарий `python3 scripts/test-gecko.py --android-device emulator-5554` предназначен исключительно для выделенного эмулятора с установленным официальным Firefox, ADB и собранным Gecko-пакетом. Не используйте личный профиль/устройство. Успешный результат подтверждается конкретным запуском Actions, а не наличием workflow.
+Требуются Node.js 24+ и `pnpm@10.34.10`:
 
-В экспериментальном Daily также предусмотрен необязательный нативный RU→EN перевод средствами поддерживаемого браузера (`Translator.create`). Подготовка модели — по отдельному нажатию (браузер может скачать языковой пакет). Точное словарное соответствие имеет приоритет; машинный результат обозначается отдельно, не отправляется автоматически. На Firefox/Android без такого API остаётся локальный каталог; универсальный движок для Gecko ещё требуется. Неизвестные вопросы пока остаются оригинальными.
+```bash
+git clone https://github.com/Basil-AS/krillion2ru.git
+cd krillion2ru
+pnpm install --frozen-lockfile
+pnpm run zip:chrome
+pnpm run zip:firefox
+```
 
-### Резервный перевод для Firefox и Chrome
+Готовые архивы появятся в `.output/`.
 
-В настройках экспериментального Daily можно отдельно разрешить MyMemory для неизвестных русских ответов. После явного согласия браузера расширение использует документированный HTTPS API без аккаунта; сервис получает введённый текст и может его сохранять. Не вводите личные данные. Точные локальные соответствия, кэш и готовая нативная модель имеют приоритет. Если перевод недоступен, поле ввода, таймер и штатная отправка продолжают работать. Ограничения сервиса и политика передачи описаны в docs/PRIVACY.md. Это сетевой резерв, не офлайн-модель Firefox: независимый Bergamot ещё не реализован. Реальные версии браузеров, разрешения и качество перевода требуют приёмки.
+---
+
+## Настройка офлайн-движка Bergamot (WASM)
+
+1. Откройте страницу настроек расширения (**Popup → Переводчики, Bergamot и настройки**).
+2. Включите **«Включить локальный офлайн-перевод Bergamot»**.
+3. Нажмите **«Скачать RU → EN»** (~35 МБ) и/или **«Скачать EN → RU»** (~34 МБ) и подтвердите опциональное разрешение для хоста моделей Mozilla (`storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data`).
+4. Все три файла пары (`.bin`, `.s2t.bin`, `.spm`) распаковываются локально через `DecompressionStream("gzip")`, проверяются по закреплённым SHA-256 и сохраняются в IndexedDB расширения.
+5. Для полностью изолированной среды доступен **локальный импорт файлов** (раскрывающийся блок «Импорт локальных файлов модели»).
+
+---
+
+## Приватность и честная игра
+
+- **Минимальные разрешения**: `storage` и хост-доступ только к `https://krillion.io/*`. Все сетевые источники (веса моделей Mozilla и опциональный MyMemory) находятся в `optional_host_permissions` и никогда не активируются без явного клика пользователя.
+- **Никаких читов и автоматизации**: расширение не генерирует ответы, не подсказывает редкие варианты, не читает скрытые данные, не изменяет таймер и не отправляет ответы без действия пользователя.
+- **Обезличенная диагностика**: локальный журнал хранит не более 50 категориальных событий без черновиков, вопросов, URL с параметрами и токенов.
+- Подробности: [docs/PRIVACY.md](docs/PRIVACY.md), [SECURITY.md](SECURITY.md), [NOTICE.md](NOTICE.md).
+
+---
+
+## Устранение типовых проблем
+
+| Проблема | Причина и решение |
+|---|---|
+| Вопрос остался на английском | Вопрос содержит нестандартное ограничение (например, подсчёт букв/wordplay) или отсутствует в каталоге шаблонов — это намеренная защита от искажения правил. Включите Bergamot `EN → RU` или Chrome Native Translator для машинного предпросмотра. |
+| Ответ не подставляется по `Dive` / `Enter` | Подстановка в одно действие работает только для однозначных словарных совпадений при включённой опции в настройках. Для неоднозначных названий выберите нужный год кнопкой `Выбрать: ...`. |
+| Ошибка SHA-256 при импорте модели Bergamot | Убедитесь, что выбраны файлы архитектуры `base-memory` из закреплённой ревизии Mozilla (`src/translation/bergamot-registry.ts`), соответствующие выбранной паре (`ru-en` или `en-ru`). |
+| Расширение не активируется на `/faq` или `/account` | Адаптеры игровых режимов намеренно не монтируются на неигровых страницах (локализуется только навигация). |
+
+---
+
+## Документация проекта
+
+- [PROJECT.md](PROJECT.md) — цели, границы и нефункциональные требования
+- [ARCHITECTURE.md](ARCHITECTURE.md) — архитектура модулей и контракты
+- [DESIGN.md](DESIGN.md) — дизайн-система и доступность
+- [ROADMAP.md](ROADMAP.md) — дорожная карта релизов
+- [CHANGELOG.md](CHANGELOG.md) — история изменений
+- [docs/PERFORMANCE.md](docs/PERFORMANCE.md) — бюджеты производительности и Firefox Android
+- [docs/TESTING.md](docs/TESTING.md) — стратегия тестирования и фикстуры
+- [docs/CI-CD.md](docs/CI-CD.md) — GitFlow, CI/CD и публикация релизов
+- [docs/INTEGRATION-RESEARCH.md](docs/INTEGRATION-RESEARCH.md) — реестр контрактов DOM и маршрутов
+- [docs/REFERENCE-PROJECTS.md](docs/REFERENCE-PROJECTS.md) — обзор референсных проектов и лицензий
+- [CONTRIBUTING.md](CONTRIBUTING.md) — правила разработки и PR
+
+## Лицензия
+
+Исходный код Krillion2RU распространяется под лицензией [MIT](LICENSE). Сторонние компоненты (включая Mozilla Bergamot v0.6.0 под MPL-2.0) перечислены в [NOTICE.md](NOTICE.md).
