@@ -1,0 +1,10 @@
+{
+  "extensionName": {
+    "message": "Krillion2RU",
+    "description": "Extension name"
+  },
+  "extensionDescription": {
+    "message": "Independent local-first Russian localization for Krillion.",
+    "description": "Extension description"
+  }
+}

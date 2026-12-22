@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Krillion2RU — Настройки</title>
+  </head>
+  <body>
+    <main>
+      <h1>Krillion2RU — Настройки</h1>
+
+      <section class="card" aria-labelledby="sec-general">
+        <h2 id="sec-general">Интерфейс и режимы</h2>
+        <label class="toggle"><input id="enabled" type="checkbox" disabled> Русский интерфейс</label>
+        <label class="toggle"><input id="experimental-daily" type="checkbox" disabled> Экспериментальный перевод Daily Dive</label>
+        <p>Также локализует одиночные раунды Unlimited, Archive и Packs.</p>
+        <label class="toggle"><input id="party-enabled" type="checkbox" disabled> Puffer Party (только чтение, без имён и чата)</label>
+        <label class="toggle"><input id="review-enabled" type="checkbox" disabled> Разбор завершённых раундов и экспорт JSON / CSV</label>
+        <label class="field">
+          <span>Режим отображения вопросов</span>
+          <select id="display-mode" disabled>
+            <option value="ru">Русский (оригинал по кнопке)</option>
+            <option value="bilingual">Двуязычный (RU + EN)</option>
+            <option value="original">Только оригинал (EN)</option>
+          </select>
+        </label>
+        <label class="toggle"><input id="exact-native-handoff" type="checkbox" disabled> Подставлять точное словарное название при нажатии Dive</label>
+        <p>Также работает по клавише Enter. Только однозначный готовый словарный результат; машинный перевод требует явного выбора.</p>
+      </section>
+
+      <section class="card" aria-labelledby="sec-bergamot">
+        <h2 id="sec-bergamot">Офлайн-движок Bergamot (WASM, MPL-2.0)</h2>
+        <label class="toggle"><input id="bergamot-enabled" type="checkbox" disabled> Включить локальный офлайн-перевод Bergamot</label>
+        <p>Модели Mozilla (<code>base-memory</code>) загружаются только по вашему нажатию, проверяются по SHA-256 и хранятся локально в IndexedDB. Введённые ответы никуда не отправляются.</p>
+        <div class="row">
+          <span id="bergamot-status-ru-en">RU → EN: проверка…</span>
+          <button id="bergamot-download-ru-en" type="button">Скачать RU → EN (~35 МБ)</button>
+          <button id="bergamot-delete-ru-en" class="danger" type="button" hidden>Удалить</button>
+        </div>
+        <div class="row">
+          <span id="bergamot-status-en-ru">EN → RU: проверка…</span>
+          <button id="bergamot-download-en-ru" type="button">Скачать EN → RU (~34 МБ)</button>
+          <button id="bergamot-delete-en-ru" class="danger" type="button" hidden>Удалить</button>
+        </div>
+        <details>
+          <summary>Импорт локальных файлов модели (офлайн)</summary>
+          <div class="card" style="margin-top:8px">
+            <label class="field">
+              <span>Пара языков</span>
+              <select id="bergamot-import-pair">
+                <option value="ru-en">RU → EN</option>
+                <option value="en-ru">EN → RU</option>
+              </select>
+            </label>
+            <label class="field"><span>Модель (<code>.bin</code> / <code>.bin.gz</code>)</span><input id="bergamot-import-model" type="file"></label>
+            <label class="field"><span>Лексический шортлист (<code>.s2t.bin</code> / <code>.gz</code>)</span><input id="bergamot-import-lex" type="file"></label>
+            <label class="field"><span>Словарь SentencePiece (<code>.spm</code> / <code>.gz</code>)</span><input id="bergamot-import-vocab" type="file"></label>
+            <button id="bergamot-import-btn" type="button">Проверить SHA-256 и импортировать</button>
+          </div>
+        </details>
+      </section>
+
+      <section class="card" aria-labelledby="sec-remote">
+        <h2 id="sec-remote">Резервный сетевой перевод (опционально)</h2>
+        <label class="toggle"><input id="remote-mymemory" type="checkbox" disabled> Разрешить MyMemory для неизвестных ответов</label>
+        <p>При включении текст ответа после паузы ввода передаётся сервису MyMemory. Сервис может сохранять данные и передавать их партнёрам. Не вводите личные данные. Лимит сервиса — 5000 символов в сутки на IP; расширение использует более строгий лимит. <a href="https://mymemory.translated.net/terms-and-conditions" target="_blank" rel="noopener noreferrer">Условия и конфиденциальность</a>.</p>
+      </section>
+
+      <section class="card" aria-labelledby="sec-maintenance">
+        <h2 id="sec-maintenance">Кэш, диагностика и сброс</h2>
+        <div class="row">
+          <button id="clear-cache" type="button">Очистить L2-кэш переводов</button>
+          <button id="export-diagnostics" type="button">Экспорт обезличенной диагностики</button>
+          <button id="reset-settings" class="danger" type="button">Сбросить настройки</button>
+        </div>
+      </section>
+
+      <div class="status-bar">
+        <p id="status" role="status">Загрузка настроек…</p>
+        <p id="health" aria-live="polite"></p>
+      </div>
+      <small>Независимое локальное расширение · без телеметрии и игровых подсказок</small>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

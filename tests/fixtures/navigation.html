@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Synthetic navigation fixture</title></head>
+<body>
+<nav id="menu">
+  <button id="native" type="button" onclick="this.dataset.clicked = 'yes'">Daily dive</button>
+  <a id="archive" href="/archive">Archive</a>
+  <button id="packs" type="button"><span aria-hidden="true">+</span><span>Themed packs</span></button>
+  <span aria-live="polite"><button id="live" type="button">Settings</button></span>
+</nav>
+<main id="main"><p>Name a movie</p><p>Settings</p><input id="answer" value="Example"></main>
+</body>
+</html>

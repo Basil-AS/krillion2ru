@@ -1,0 +1,85 @@
+# Changelog
+
+## 0.9.0-beta.1 (2026-12-22)
+
+Первый публичный бета-релиз (`manifest.version: 0.9.0.201`) независимого локального MV3-расширения русской локализации для `https://krillion.io/` (Chrome Desktop, Firefox Desktop 140+, Firefox Android 142+, Zen).
+
+- **Локализация игры и сущностей**: 90+ шаблонов вопросов с сохранением числовых ограничений и wordplay, 220+ фактологических CC0/Wikidata-сущностей с явным разрешением неоднозначности, режимы `ru` / `bilingual` / `original`, обратимая локализация вердиктов и опциональная подстановка в одно действие по `Dive` / `Enter`.
+- **Офлайн-перевод Bergamot v0.6.0 (WASM, MPL-2.0)** и **IndexedDB L2-кэш**: закреплённые SHA-256 весов и моделей `ru-en` / `en-ru` (`base-memory`), загрузка только по явному действию пользователя + локальный импорт, выделенный Web Worker на Gecko и ESM fallback в Chrome MV3 ServiceWorker.
+- **Все режимы и экспорт**: поддержка `Daily`, `Unlimited`, `Archive`, `Packs`, read-only `Puffer Party` (без имён и чата) и ленивый разбор завершённых раундов с экспортом в JSON v1 и формуло-безопасный UTF-8 BOM CSV.
+- **Доступность и производительность**: редизайн Popup/Options по WCAG 2.2 AA, `content.js` gzip `25.61 KiB` (≤ 50 KiB stretch), 1000-итерационные микробенчмарки `p95 ≤ 5 ms`.
+- **Релизная инженерия**: MIT `LICENSE`, `NOTICE.md`, монотонный маппинг SemVer → MV3, CycloneDX 1.5 / SPDX 2.3 SBOM, `SHA256SUMS.txt`, кросс-ОС CI (Linux/Windows/macOS) и эмулятор Firefox Android 142.0 / 161.0.
+
+### Pre-beta development history (0.1.0-alpha.1)
+
+- Establish WXT MV3 build targets for Chrome and Firefox, including a candidate Android compatibility declaration.
+- Add a small exact navigation-label catalog and reversible root-scoped DOM localization.
+- Add responsive local enable/disable settings with synchronized state and no external translation requests.
+- Add unit tests, installed Chromium fixture smoke, manifest checks, Gecko lint, and CI package artifacts.
+
+This is a development candidate, not an announced or store-published release. Real Firefox/Zen/Android installation tests and live Krillion contract validation are still required.
+
+### Bootstrap follow-up
+
+- Fix navigation remount/disposal and reversible localization when React moves or replaces labels; ignore extension-owned text mutations and preserve excluded live/editable controls.
+- Introduce an independent cancellation-aware game state engine and candidate read-only Daily/verdict parsers; neither is connected to live gameplay yet.
+- Add shared synthetic browser fixtures and a real installed desktop Firefox test via geckodriver. Android and live-site checks remain separate.
+
+- Add a dedicated actual Firefox Android emulator CI lane using the production Gecko package and a fixed official Firefox APK. Compatibility remains unverified until the job passes; a physical-device run is still required for stable release.
+
+- Fix Android CI provisioning: install platform-tools and the emulator explicitly and configure PATH; verify the fixed test APK digest.
+
+### Local Daily vertical slice
+
+- Add opt-in candidate Daily DOM adapter with scoped lifecycle, reversible full-template question localization and an accessible original-text control.
+- Add independent local contextual entity index with exact matching, year disambiguation, Unicode normalization and provenance. Only explicit user insertion; no automatic native submit, no external translation or game requests.
+- Add unit and installed Chromium/Gecko synthetic coverage for constraints, ambiguity, draft/IME, stale round, opt-in and safe restoration. Actual live Krillion compatibility and Android runtime acceptance remain open.
+
+- Harden Android cold boot: supported software rendering, explicit ADB server startup and acceleration check, process liveness and bounded readiness checks, and startup diagnostics on failure.
+
+- Add an optional browser-native RU→EN translation path behind explicit model preparation. Exact entity matches and ambiguity take priority, cache hits are immediate, fresh inference is coalesced and bounded, stale results are discarded, and the per-tab cache is cleared on opt-out. Machine results require explicit insertion and native submission remains untouched. Real browser model availability is not yet certified.
+
+- Route generic native translation through a consent-aware bounded failover contract, with sequential fallback, circuit breaking and unfinished-call isolation. Add simulated provider fault tests. Disable only the experimental adapter on unexpected refresh/draft failures. Firefox Bergamot offline integration is planned, not shipped in this slice.
+- Align the Chrome store credential name with repository configuration; keep identifiers out of public code. Remove invalid direct-QEMU library preflight while retaining emulator startup validation.
+
+- Fix Android CI AVD discovery by using one explicitly scoped directory and validating the SDK launcher sees the created virtual device before starting it.
+
+- Add an optional documented MyMemory network fallback, no account/key required: explicit per-provider consent, optional exact host and Gecko data permission, fixed background API boundary, bounded response/quota/cache, cancellation, provider attribution and no gameplay traffic. Default remains local-only. Add parser and broker tests; actual live provider and physical Android acceptance pending.
+
+- Add protected-master, manually dispatched read-only AMO/CWS authorization preflight using existing secret names and separate environments; synthetic signing/API tests in normal CI. No upload or publication, no PR secrets.
+
+- Restrict remote transfer to the currently trusted user-entered draft in the visible Daily tab; add a browser integration fixture exercising the actual message/broker/cache flow with an isolated synthetic provider.
+
+- Cancel pending draft work when the tab is hidden and revalidate trusted input/visibility immediately before remote fallback; handle permission API errors and close oversized response bodies. Resolve release-preflight lint warnings and document the standalone Bergamot package and model-registry/licensing verification needs.
+
+- Replace repeated fragile custom AVD provisioning with pinned Android Emulator Runner v2.38.0; retain actual Android Gecko acceptance, APK provenance and isolated fixture testing.
+
+- Improve mobile layout and touch targets for the Daily panel; update the Android runtime fixture to verify real trusted touch insertion with viewport/hit-test diagnostics. Previous Android CI successfully booted and installed Firefox MV3, but failed on the Daily button interaction.
+
+- Add a default-off exact local native-click handoff prototype; only already-ready trusted dictionary results are substituted during the user's existing native action, without blocking or replaying submission. Add narrow touch-viewport and action-count regressions. Live React and custom keyboard handoff remain unverified.
+
+- Address the Android smoke's zero-sized viewport: use Mozilla's documented test launch intent and a single foreground Android tab, require a rendered viewport, and retain actual trusted touch and opt-out checks. Desktop cross-tab coverage is unchanged.
+
+- Extend the local whole-question catalog and add a separate optional native EN→RU question preview, with explicit model preparation, numeric preservation guard, cancellation and original question retained. No remote question transmission; Gecko without the public model API stays template-only until the independent offline engine is integrated.
+
+- Verified real Firefox Android 161.0 runtime on API 35 (run 49654614216), including trusted touch insertion and opt-out. Add separate declared-minimum Firefox 140.0 desktop and 142.0 Android compatibility checks with official archive verification and exact session version assertions; no minimum-version pass claimed yet.
+
+- Verified exact Firefox 140.0 desktop runtime. Pin authenticated Firefox Android 142.0 APK bytes, version-scope the Fenix automation workaround, add one targeted pre-test resource-error retry and safe activation diagnostics for the failed Android minimum-version lane. Keep both mobile acceptance tests mandatory.
+
+- Recheck provider readiness and remote consent at actual fallback invocation, and invalidate in-flight results across failover reset without releasing occupied slots. Add regressions for consent/readiness loss and stale results after reset.
+- Fix Firefox Android 142.0 temporary add-on installation in `scripts/test-gecko.py` by pushing the production `.xpi` into the disposable emulator `moz:profile` and installing by path (`Addon.installWithPath`), avoiding 142.0's `installWithBase64` archive deletion before content script loading.
+- Add generated extension icons (`16/32/48/128`), `ru`/`en` WebExtension `_locales`, toolbar badge sync (`RU` / `OFF`), and bounded redacted diagnostics (`src/diagnostics/redacted.ts`).
+- Expand local question catalog (90+ templates with year/decade/range/IMDb vote/English wordplay guards), live navigation catalog + reversible `aria-label` localization, and local CC0/Wikidata factual entity index (220+ entries) with explicit ambiguity candidate buttons.
+- Add display modes (`ru`, `bilingual`, `original`), `Enter` key one-action exact handoff, scoped reversible verdict/correction localization (`VerdictLocalizer`), and a 170+ bilingual corpus test suite.
+- Add extension-owned IndexedDB storage (`krillion2ru-db` v1) with a bounded 512-entry/7-day LRU L2 translation cache and SHA-256 verified Bergamot model storage (`src/storage/idb.ts`).
+- Vendor Mozilla Bergamot v0.6.0 (`MPL-2.0`, Remote Settings `translations-wasm-v2` v4.0) with deterministic SHA-256 lockfile (`vendor/bergamot/engine.lock.json`), dedicated Gecko Web Worker (`public/bergamot/worker.js`), Chrome MV3 ServiceWorker ESM fallback, pinned `ru-en`/`en-ru` `base-memory` model registry (`src/translation/bergamot-registry.ts`), and local file import.
+- Wire offline `bergamot-local` provider into `DailyLocalizer` failover chain and `QuestionPreviewController` (EN→RU) with `extension_pages` `wasm-unsafe-eval` CSP and exact optional GCS model origin permission.
+- Add route registry (`src/adapters/krillion/registry.ts`) extending single-player gameplay localization and per-route session isolation across Daily (`/`), Unlimited (`/unlimited/*`), Archive (`/archive*`), and Packs (`/packs*`), while keeping `/party*` excluded from remote transfer.
+- Add read-only reversible Puffer Party adapter (`src/adapters/krillion/party.ts`) localizing `.pf-root` lobby/HUD/prompts while strictly excluding player names (`.pf-name`), chat (`.pf-chat-list`), inputs, and timers.
+- Add completed-round review parser, lazy `IntersectionObserver` localizer (`src/adapters/krillion/review.ts`), and explicit JSON v1 / formula-safe UTF-8 BOM CSV exporters (`src/review/export.ts`).
+- Redesign Popup and Options UI (`src/ui/settings.css`, `src/ui/settings.ts`) for WCAG 2.2 AA (light/dark, `prefers-contrast: more`, `prefers-reduced-motion`, 44px coarse touch targets, 320px zero-overflow), adding `displayMode`, mode toggles, Bergamot `ru-en`/`en-ru` download/import/delete manager, L2 cache purge, redacted diagnostics export, and settings reset.
+- Add automated bundle/archive budget enforcement (`scripts/check-budgets.mjs`), 1,000-iteration warm hot-path microbenchmarks (`tests/unit/perf-budget.test.ts`), and WCAG contrast/keyboard/idle-route E2E tests (`tests/e2e/a11y-and-theme.spec.ts`).
+- Add root MIT `LICENSE`, third-party `NOTICE.md` (MPL-2.0 Bergamot v0.6.0 + CC0 Wikidata), deterministic monotonic SemVer→MV3 `manifest.version` mapper (`scripts/version-map.mjs`), CycloneDX 1.5 / SPDX 2.3 SBOM + `SHA256SUMS.txt` generator (`scripts/generate-sbom.mjs`), and release engineering tests (`tests/release/release-engineering.test.mjs`).
+- Upgrade `.github/workflows/extension-ci.yml` (pnpm caching, budget enforcement, SBOM, Windows/macOS cross-OS matrix), add tag-driven `.github/workflows/release.yml`, and overhaul `README.md`.
+
+
