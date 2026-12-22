@@ -2,6 +2,8 @@ import { type AmbiguousCandidate, GameStateEngine, type TranslationTicket } from
 import type { DisplayMode } from "../../core/settings";
 import { resolveLocalAnswer, resolveLocalCandidates } from "../../entities/local";
 import { type Category, translateQuestion } from "../../i18n/questions";
+import { BERGAMOT_ID } from "../../translation/bergamot-broker";
+import { BergamotClient } from "../../translation/bergamot-client";
 import { NativeAnswerTranslator } from "../../translation/native";
 import { QuestionPreviewController } from "../../translation/question-preview";
 import { TranslationFailover } from "../../translation/failover";
@@ -68,16 +70,26 @@ function containsMatch(node: Node, selector: string): boolean {
 export class DailyLocalizer {
   private readonly state = new GameStateEngine();
   private readonly native = new NativeAnswerTranslator();
-  private readonly questionTranslation = new QuestionPreviewController(() => this.renderQuestion());
+  private readonly bergamot = new BergamotClient();
+  private readonly questionTranslation = new QuestionPreviewController(
+    () => this.renderQuestion(),
+    undefined,
+    (source, signal) => this.bergamot.translate("en-ru", source, this.category, signal),
+  );
   private readonly remote = new RemoteAnswerTranslator();
   private readonly verdict = new VerdictLocalizer();
   private displayMode: DisplayMode = "ru";
+  private bergamotEnabled = false;
   private remoteEnabled = false;
   private exactNativeHandoff = false;
   private readonly failover = new TranslationFailover([{
     id: "browser-native", privacy: "local",
     ready: () => this.native.status === "ready",
     translate: (request, signal) => this.native.translate(request.text, request.question, signal),
+  }, {
+    id: BERGAMOT_ID, privacy: "local",
+    ready: () => this.bergamotEnabled && !this.doc.hidden,
+    translate: (request, signal) => this.bergamot.translate("ru-en", request.text, this.category, signal),
   }, {
     id: MYMEMORY_ID, privacy: "remote",
     ready: () => this.remoteEnabled && !this.doc.hidden,
@@ -129,6 +141,18 @@ export class DailyLocalizer {
     if (mode === this.displayMode) return;
     this.displayMode = mode;
     if (this.enabled && !this.faulted) this.refresh();
+  }
+
+  setBergamotEnabled(enabled: boolean): void {
+    if (enabled === this.bergamotEnabled) return;
+    this.bergamotEnabled = enabled;
+    this.questionTranslation.setBergamotEnabled(enabled);
+    if (!enabled) this.bergamot.reset();
+    this.failover.reset();
+    if (this.active) {
+      this.state.setDraft("", this.composing);
+      this.resolveDraft();
+    }
   }
 
   setExactNativeHandoff(enabled: boolean): void {
@@ -245,6 +269,7 @@ export class DailyLocalizer {
     if (!onDaily) {
       this.questionTranslation.reset();
       this.native.reset();
+      this.bergamot.reset();
       this.remote.reset();
       this.failover.reset();
     }
@@ -532,16 +557,29 @@ export class DailyLocalizer {
         if (local.kind === "ambiguous") {
           const candidates = resolveLocalCandidates(ticket.draft, this.category);
           this.state.finishTranslation(ticket, { kind: "ambiguous", candidates });
-        } else if (local.kind !== "unavailable" || (this.native.status !== "ready" && !this.canRemote(ticket.draft))) {
+        } else if (
+          local.kind !== "unavailable" ||
+          (this.native.status !== "ready" && !this.bergamotEnabled && !this.canRemote(ticket.draft))
+        ) {
           // A generic model may not override a known entity or disambiguation.
           this.state.finishTranslation(ticket, local);
         } else {
           this.machinePreview = true;
           const nativeCached = this.native.cached(ticket.draft, this.source);
+          const bergamotCached = this.bergamotEnabled
+            ? this.bergamot.cached("ru-en", ticket.draft, this.category)
+            : null;
           const remoteCached = this.canRemote(ticket.draft) ? this.remote.cached(ticket.draft, this.source) : null;
-          if (nativeCached !== null || remoteCached !== null) {
-            this.machineProvider = nativeCached !== null ? "browser-native" : MYMEMORY_ID;
-            this.state.finishTranslation(ticket, { kind: "ready", equivalent: nativeCached ?? remoteCached ?? "" });
+          if (nativeCached !== null || bergamotCached !== null || remoteCached !== null) {
+            this.machineProvider = nativeCached !== null
+              ? "browser-native"
+              : bergamotCached !== null
+                ? BERGAMOT_ID
+                : MYMEMORY_ID;
+            this.state.finishTranslation(ticket, {
+              kind: "ready",
+              equivalent: nativeCached ?? bergamotCached ?? remoteCached ?? "",
+            });
           } else {
             this.scheduleMachine(ticket, this.source);
           }
@@ -574,7 +612,7 @@ export class DailyLocalizer {
       }, () => {
         if (this.state.finishTranslation(ticket, { kind: "unavailable" })) this.resolveDraft();
       });
-    }, this.native.status === "ready" ? 120 : 350);
+    }, this.native.status === "ready" || this.bergamotEnabled ? 120 : 350);
     const cancel = () => clearTimeout(timer);
     ticket.signal.addEventListener("abort", cancel, { once: true });
   }
@@ -586,7 +624,11 @@ export class DailyLocalizer {
   ): void {
     if (!this.preview || !this.status || !this.panel) return;
     show(this.preview, equivalent !== null);
-    const machineLabel = this.machineProvider === MYMEMORY_ID ? "MyMemory: " : "Машинный перевод: ";
+    const machineLabel = this.machineProvider === MYMEMORY_ID
+      ? "MyMemory: "
+      : this.machineProvider === BERGAMOT_ID
+        ? "Bergamot: "
+        : "Машинный перевод: ";
     const label = equivalent === null ? "" : `${this.machinePreview ? machineLabel : "Использовать: "}${equivalent}`;
     if (this.preview.textContent !== label) this.preview.textContent = label;
     show(this.status, !!message);
@@ -703,6 +745,7 @@ export class DailyLocalizer {
     this.detach();
     this.questionTranslation.reset();
     this.native.reset();
+    this.bergamot.reset();
     this.remote.reset();
     this.failover.reset();
   }

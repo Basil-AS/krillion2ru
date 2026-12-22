@@ -61,5 +61,8 @@ This is a development candidate, not an announced or store-published release. Re
 - Add generated extension icons (`16/32/48/128`), `ru`/`en` WebExtension `_locales`, toolbar badge sync (`RU` / `OFF`), and bounded redacted diagnostics (`src/diagnostics/redacted.ts`).
 - Expand local question catalog (90+ templates with year/decade/range/IMDb vote/English wordplay guards), live navigation catalog + reversible `aria-label` localization, and local CC0/Wikidata factual entity index (220+ entries) with explicit ambiguity candidate buttons.
 - Add display modes (`ru`, `bilingual`, `original`), `Enter` key one-action exact handoff, scoped reversible verdict/correction localization (`VerdictLocalizer`), and a 170+ bilingual corpus test suite.
+- Add extension-owned IndexedDB storage (`krillion2ru-db` v1) with a bounded 512-entry/7-day LRU L2 translation cache and SHA-256 verified Bergamot model storage (`src/storage/idb.ts`).
+- Vendor Mozilla Bergamot v0.6.0 (`MPL-2.0`, Remote Settings `translations-wasm-v2` v4.0) with deterministic SHA-256 lockfile (`vendor/bergamot/engine.lock.json`), dedicated Gecko Web Worker (`public/bergamot/worker.js`), Chrome MV3 ServiceWorker ESM fallback, pinned `ru-en`/`en-ru` `base-memory` model registry (`src/translation/bergamot-registry.ts`), and local file import.
+- Wire offline `bergamot-local` provider into `DailyLocalizer` failover chain and `QuestionPreviewController` (EN→RU) with `extension_pages` `wasm-unsafe-eval` CSP and exact optional GCS model origin permission.
 
 

@@ -15,7 +15,13 @@ export default defineConfig({
       128: "icons/icon-128.png",
     },
     permissions: ["storage"],
-    optional_host_permissions: ["https://api.mymemory.translated.net/*"],
+    optional_host_permissions: [
+      "https://api.mymemory.translated.net/*",
+      "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/*",
+    ],
+    content_security_policy: {
+      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
+    },
     ...(browser === "firefox"
       ? {
           browser_specific_settings: {

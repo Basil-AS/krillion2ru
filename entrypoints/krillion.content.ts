@@ -18,6 +18,7 @@ export default defineContentScript({
       const settings = readSettings(value);
       localizer.setEnabled(settings.enabled);
       daily.setDisplayMode(settings.displayMode);
+      daily.setBergamotEnabled(settings.enabled && settings.experimentalDaily && settings.bergamotEnabled);
       daily.setRemoteEnabled(settings.enabled && settings.experimentalDaily && settings.remoteMyMemory);
       daily.setExactNativeHandoff(settings.enabled && settings.experimentalDaily && settings.exactNativeHandoff);
       daily.setEnabled(settings.enabled && settings.experimentalDaily);
