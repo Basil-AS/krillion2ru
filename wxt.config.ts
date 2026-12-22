@@ -1,9 +1,19 @@
 import { defineConfig } from "wxt";
 
 export default defineConfig({
+  zip: {
+    excludeSources: ["test-results/**", "playwright-report/**", "coverage/**", "artifacts/**"],
+  },
   manifest: ({ browser }) => ({
     name: "Krillion2RU",
     description: "Independent local-first Russian localization for Krillion.",
+    default_locale: "ru",
+    icons: {
+      16: "icons/icon-16.png",
+      32: "icons/icon-32.png",
+      48: "icons/icon-48.png",
+      128: "icons/icon-128.png",
+    },
     permissions: ["storage"],
     optional_host_permissions: ["https://api.mymemory.translated.net/*"],
     ...(browser === "firefox"

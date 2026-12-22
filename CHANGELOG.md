@@ -58,4 +58,8 @@ This is a development candidate, not an announced or store-published release. Re
 
 - Recheck provider readiness and remote consent at actual fallback invocation, and invalidate in-flight results across failover reset without releasing occupied slots. Add regressions for consent/readiness loss and stale results after reset.
 - Fix Firefox Android 142.0 temporary add-on installation in `scripts/test-gecko.py` by pushing the production `.xpi` into the disposable emulator `moz:profile` and installing by path (`Addon.installWithPath`), avoiding 142.0's `installWithBase64` archive deletion before content script loading.
+- Add generated extension icons (`16/32/48/128`), `ru`/`en` WebExtension `_locales`, toolbar badge sync (`RU` / `OFF`), and bounded redacted diagnostics (`src/diagnostics/redacted.ts`).
+- Expand local question catalog (90+ templates with year/decade/range/IMDb vote/English wordplay guards), live navigation catalog + reversible `aria-label` localization, and local CC0/Wikidata factual entity index (220+ entries) with explicit ambiguity candidate buttons.
+- Add display modes (`ru`, `bilingual`, `original`), `Enter` key one-action exact handoff, scoped reversible verdict/correction localization (`VerdictLocalizer`), and a 170+ bilingual corpus test suite.
+
 

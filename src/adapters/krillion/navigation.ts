@@ -1,4 +1,4 @@
-import { translateNavigationLabel } from "../../i18n/navigation";
+import { translateNavigationAriaLabel, translateNavigationLabel } from "../../i18n/navigation";
 
 const ROOT = 'nav, [role="navigation"]';
 const CONTROL = 'a[href], button, [role="link"], [role="button"]';
@@ -11,11 +11,18 @@ type Change = Readonly<{
   translated: string;
 }>;
 
+type AriaChange = Readonly<{
+  root: Element;
+  original: string;
+  translated: string;
+}>;
+
 // Event-driven discovery handles menus added/replaced after hydration.
 // Only text in exact navigation labels is modified. No polling.
 export class NavigationLocalizer {
   private readonly roots = new Map<Element, MutationObserver>();
   private readonly changes = new Map<Text, Change>();
+  private readonly ariaChanges = new Map<Element, AriaChange>();
   private readonly pending = new Set<Element>();
   private discovery?: MutationObserver;
   private refreshQueued = false;
@@ -62,21 +69,28 @@ export class NavigationLocalizer {
       for (const [node, change] of this.changes) {
         if (change.root === root) this.restore(node, change);
       }
+      for (const [el, change] of this.ariaChanges) {
+        if (change.root === root) this.restoreAria(el, change);
+      }
     }
     for (const root of active) {
       if (!this.roots.has(root)) {
         const observer = new MutationObserver((records) => {
           if (records.every((record) =>
-            record.type === "characterData" &&
-            record.target instanceof Text &&
-            this.changes.get(record.target)?.translated === record.target.data
+            (record.type === "characterData" &&
+              record.target instanceof Text &&
+              this.changes.get(record.target)?.translated === record.target.data) ||
+            (record.type === "attributes" &&
+              record.attributeName === "aria-label" &&
+              record.target instanceof Element &&
+              this.ariaChanges.get(record.target)?.translated === record.target.getAttribute("aria-label"))
           )) return;
           this.schedule(root);
         });
         observer.observe(root, {
           subtree: true, childList: true, characterData: true,
           attributes: true,
-          attributeFilter: ["role", "href", "contenteditable", "aria-live", "aria-hidden", "hidden"],
+          attributeFilter: ["role", "href", "contenteditable", "aria-live", "aria-hidden", "aria-label", "hidden"],
         });
         this.roots.set(root, observer);
       }
@@ -114,10 +128,22 @@ export class NavigationLocalizer {
     if (node.data === change.translated) node.data = change.original;
   }
 
+  private restoreAria(element: Element, change: AriaChange): void {
+    this.ariaChanges.delete(element);
+    if (element.getAttribute("aria-label") === change.translated) {
+      element.setAttribute("aria-label", change.original);
+    }
+  }
+
   private scan(root: Element): void {
     const eligible = new Map<Text, Element>();
+    const eligibleAria = new Set<Element>();
+    if (!root.closest(EXCLUDED) && root.hasAttribute("aria-label")) {
+      eligibleAria.add(root);
+    }
     for (const control of root.querySelectorAll(CONTROL)) {
       if (control.closest(EXCLUDED) || control.querySelector(CONTROL)) continue;
+      if (control.hasAttribute("aria-label")) eligibleAria.add(control);
       const walker = this.doc.createTreeWalker(control, NodeFilter.SHOW_TEXT);
       let label: Text | undefined;
       let multiple = false;
@@ -140,6 +166,11 @@ export class NavigationLocalizer {
         this.restore(node, change);
       }
     }
+    for (const [el, change] of this.ariaChanges) {
+      if (change.root === root && !eligibleAria.has(el)) {
+        this.restoreAria(el, change);
+      }
+    }
     for (const [node, control] of eligible) {
       const existing = this.changes.get(node);
       if (existing?.root === root && existing.control === control &&
@@ -151,6 +182,19 @@ export class NavigationLocalizer {
       this.changes.set(node, { root, control, original, translated });
       node.data = translated;
     }
+    for (const el of eligibleAria) {
+      const current = el.getAttribute("aria-label");
+      if (current === null) continue;
+      const existing = this.ariaChanges.get(el);
+      if (existing?.root === root && existing.translated === current) continue;
+      if (existing) this.restoreAria(el, existing);
+      const original = el.getAttribute("aria-label");
+      if (original === null) continue;
+      const translated = translateNavigationAriaLabel(original);
+      if (!translated || translated === original) continue;
+      this.ariaChanges.set(el, { root, original, translated });
+      el.setAttribute("aria-label", translated);
+    }
   }
 
   stop(): void {
@@ -161,5 +205,6 @@ export class NavigationLocalizer {
     this.roots.clear();
     this.pending.clear();
     for (const [node, change] of this.changes) this.restore(node, change);
+    for (const [el, change] of this.ariaChanges) this.restoreAria(el, change);
   }
 }
