@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { classifyKrillionRoute, isSinglePlayerGameRoute } from "../../src/adapters/krillion/registry";
+import { translatePartyText } from "../../src/adapters/krillion/party";
+import { isKrillionGameSender } from "../../src/translation/remote-broker";
+
+describe("route registry and Puffer Party translation", () => {
+  it("classifies all Krillion routes accurately", () => {
+    expect(classifyKrillionRoute("/")).toBe("daily");
+    expect(classifyKrillionRoute("/unlimited/classic")).toBe("unlimited");
+    expect(classifyKrillionRoute("/archive")).toBe("archive");
+    expect(classifyKrillionRoute("/archive/2026-12-01")).toBe("archive");
+    expect(classifyKrillionRoute("/packs")).toBe("packs");
+    expect(classifyKrillionRoute("/packs/movies")).toBe("packs");
+    expect(classifyKrillionRoute("/party")).toBe("party");
+    expect(classifyKrillionRoute("/party/ABC123")).toBe("party");
+    expect(classifyKrillionRoute("/faq")).toBe("other");
+
+    expect(isSinglePlayerGameRoute("/")).toBe(true);
+    expect(isSinglePlayerGameRoute("/unlimited/classic")).toBe(true);
+    expect(isSinglePlayerGameRoute("/archive")).toBe(true);
+    expect(isSinglePlayerGameRoute("/packs/movies")).toBe(true);
+    expect(isSinglePlayerGameRoute("/party")).toBe(false);
+    expect(isSinglePlayerGameRoute("/faq")).toBe(false);
+  });
+
+  it("allows single-player game routes in remote sender guard and blocks party/other", () => {
+    expect(isKrillionGameSender({ id: "ext", frameId: 0, url: "https://krillion.io/unlimited/classic" }, "ext")).toBe(true);
+    expect(isKrillionGameSender({ id: "ext", frameId: 0, url: "https://krillion.io/archive" }, "ext")).toBe(true);
+    expect(isKrillionGameSender({ id: "ext", frameId: 0, url: "https://krillion.io/packs/cinema" }, "ext")).toBe(true);
+    expect(isKrillionGameSender({ id: "ext", frameId: 0, url: "https://krillion.io/party/room1" }, "ext")).toBe(false);
+    expect(isKrillionGameSender({ id: "ext", frameId: 0, url: "https://krillion.io/faq" }, "ext")).toBe(false);
+  });
+
+  it("translates known Puffer Party labels, round indicators, and prompts", () => {
+    expect(translatePartyText("Puffer Party")).toBe("Вечеринка Puffer");
+    expect(translatePartyText("Waiting for host")).toBe("Ожидание ведущего");
+    expect(translatePartyText("Round 2 of 5")).toBe("Раунд 2 из 5");
+    expect(translatePartyText("Name a Pixar movie")).toBe("Назовите мультфильм Pixar");
+    expect(translatePartyText("PlayerOne")).toBe("PlayerOne");
+  });
+});

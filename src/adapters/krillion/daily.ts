@@ -9,6 +9,7 @@ import { QuestionPreviewController } from "../../translation/question-preview";
 import { TranslationFailover } from "../../translation/failover";
 import { MYMEMORY_ID } from "../../translation/mymemory";
 import { RemoteAnswerTranslator } from "../../translation/remote-client";
+import { isSinglePlayerGameRoute, routeSessionKey } from "./registry";
 import { VERDICT_SELECTOR, VerdictLocalizer } from "./verdict";
 
 // Candidate selectors from independent extensions. Not a verified live
@@ -122,6 +123,7 @@ export class DailyLocalizer {
   private queued = false;
   private sequence = 0;
   private round = 0;
+  private lastSessionKey = "";
 
   constructor(private readonly doc: Document) {}
 
@@ -265,15 +267,18 @@ export class DailyLocalizer {
   }
 
   private refreshUnsafe(): void {
-    const onDaily = this.doc.location.pathname === "/";
-    if (!onDaily) {
+    const onGameRoute = isSinglePlayerGameRoute(this.doc.location.pathname);
+    const currentSession = routeSessionKey(this.doc.location);
+    if (!onGameRoute || (this.lastSessionKey && this.lastSessionKey !== currentSession)) {
       this.questionTranslation.reset();
       this.native.reset();
       this.bergamot.reset();
       this.remote.reset();
       this.failover.reset();
+      this.detach();
     }
-    const candidates = onDaily ? [...this.doc.querySelectorAll(CARD)] : [];
+    this.lastSessionKey = onGameRoute ? currentSession : "";
+    const candidates = onGameRoute ? [...this.doc.querySelectorAll(CARD)] : [];
     // A changed/malformed page must not turn this into a whole-page scanner.
     const cards = candidates.length <= 8 ? candidates : [];
     this.syncRoots(cards);

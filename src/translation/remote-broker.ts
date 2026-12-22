@@ -1,17 +1,20 @@
+import { isSinglePlayerGameRoute } from "../adapters/krillion/registry";
 import { fetchMyMemory, MyMemoryBudget, validRemoteDraft } from "./mymemory";
 
 type Sender = Readonly<{ id?: string; url?: string; frameId?: number }>;
 
-export function isDailySender(sender: Sender | undefined, extensionId: string): boolean {
+export function isKrillionGameSender(sender: Sender | undefined, extensionId: string): boolean {
   if (!sender || sender.id !== extensionId || sender.frameId !== 0 || !sender.url) return false;
   try {
     const url = new URL(sender.url);
-    return url.origin === "https://krillion.io" && url.pathname === "/" &&
+    return url.origin === "https://krillion.io" && isSinglePlayerGameRoute(url.pathname) &&
       !url.username && !url.password;
   } catch {
     return false;
   }
 }
+
+export const isDailySender = isKrillionGameSender;
 
 // Only the extension-owned background instantiates this broker. It has no
 // general URL-fetch capability; authorization is checked on every request.

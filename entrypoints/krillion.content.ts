@@ -1,6 +1,8 @@
 import { browser } from "wxt/browser";
 import { DailyLocalizer } from "../src/adapters/krillion/daily";
 import { NavigationLocalizer } from "../src/adapters/krillion/navigation";
+import { PartyLocalizer } from "../src/adapters/krillion/party";
+import { ReviewLocalizer } from "../src/adapters/krillion/review";
 import { readSettings, SETTINGS_KEY } from "../src/core/settings";
 
 export default defineContentScript({
@@ -9,7 +11,14 @@ export default defineContentScript({
   main(ctx) {
     const localizer = new NavigationLocalizer(document);
     const daily = new DailyLocalizer(document);
-    const refresh = () => { localizer.refresh(); daily.refresh(); };
+    const party = new PartyLocalizer(document);
+    const review = new ReviewLocalizer(document);
+    const refresh = () => {
+      localizer.refresh();
+      daily.refresh();
+      party.refresh();
+      review.refresh();
+    };
     let revision = 0;
     let disposed = false;
 
@@ -22,6 +31,8 @@ export default defineContentScript({
       daily.setRemoteEnabled(settings.enabled && settings.experimentalDaily && settings.remoteMyMemory);
       daily.setExactNativeHandoff(settings.enabled && settings.experimentalDaily && settings.exactNativeHandoff);
       daily.setEnabled(settings.enabled && settings.experimentalDaily);
+      party.setEnabled(settings.enabled && settings.partyEnabled);
+      review.setEnabled(settings.enabled && settings.reviewEnabled);
     };
 
     const onChanged: Parameters<typeof browser.storage.onChanged.addListener>[0] =
@@ -44,6 +55,7 @@ export default defineContentScript({
 
     ctx.addEventListener(document, "DOMContentLoaded", refresh);
     ctx.addEventListener(window, "wxt:locationchange", refresh);
+    ctx.addEventListener(window, "popstate", refresh);
     ctx.addEventListener(document, "visibilitychange", () => {
       if (!document.hidden) refresh();
       else daily.suspend();
@@ -53,6 +65,8 @@ export default defineContentScript({
       browser.storage.onChanged.removeListener(onChanged);
       localizer.stop();
       daily.stop();
+      party.stop();
+      review.stop();
     });
   },
 });

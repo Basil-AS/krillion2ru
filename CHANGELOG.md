@@ -64,5 +64,8 @@ This is a development candidate, not an announced or store-published release. Re
 - Add extension-owned IndexedDB storage (`krillion2ru-db` v1) with a bounded 512-entry/7-day LRU L2 translation cache and SHA-256 verified Bergamot model storage (`src/storage/idb.ts`).
 - Vendor Mozilla Bergamot v0.6.0 (`MPL-2.0`, Remote Settings `translations-wasm-v2` v4.0) with deterministic SHA-256 lockfile (`vendor/bergamot/engine.lock.json`), dedicated Gecko Web Worker (`public/bergamot/worker.js`), Chrome MV3 ServiceWorker ESM fallback, pinned `ru-en`/`en-ru` `base-memory` model registry (`src/translation/bergamot-registry.ts`), and local file import.
 - Wire offline `bergamot-local` provider into `DailyLocalizer` failover chain and `QuestionPreviewController` (EN→RU) with `extension_pages` `wasm-unsafe-eval` CSP and exact optional GCS model origin permission.
+- Add route registry (`src/adapters/krillion/registry.ts`) extending single-player gameplay localization and per-route session isolation across Daily (`/`), Unlimited (`/unlimited/*`), Archive (`/archive*`), and Packs (`/packs*`), while keeping `/party*` excluded from remote transfer.
+- Add read-only reversible Puffer Party adapter (`src/adapters/krillion/party.ts`) localizing `.pf-root` lobby/HUD/prompts while strictly excluding player names (`.pf-name`), chat (`.pf-chat-list`), inputs, and timers.
+- Add completed-round review parser, lazy `IntersectionObserver` localizer (`src/adapters/krillion/review.ts`), and explicit JSON v1 / formula-safe UTF-8 BOM CSV exporters (`src/review/export.ts`).
 
 
