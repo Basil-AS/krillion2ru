@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased — 0.1.0-alpha.1 candidate
+## 0.9.0-beta.1 (2026-12-22)
+
+Первый публичный бета-релиз (`manifest.version: 0.9.0.201`) независимого локального MV3-расширения русской локализации для `https://krillion.io/` (Chrome Desktop, Firefox Desktop 140+, Firefox Android 142+, Zen).
+
+- **Локализация игры и сущностей**: 90+ шаблонов вопросов с сохранением числовых ограничений и wordplay, 220+ фактологических CC0/Wikidata-сущностей с явным разрешением неоднозначности, режимы `ru` / `bilingual` / `original`, обратимая локализация вердиктов и опциональная подстановка в одно действие по `Dive` / `Enter`.
+- **Офлайн-перевод Bergamot v0.6.0 (WASM, MPL-2.0)** и **IndexedDB L2-кэш**: закреплённые SHA-256 весов и моделей `ru-en` / `en-ru` (`base-memory`), загрузка только по явному действию пользователя + локальный импорт, выделенный Web Worker на Gecko и ESM fallback в Chrome MV3 ServiceWorker.
+- **Все режимы и экспорт**: поддержка `Daily`, `Unlimited`, `Archive`, `Packs`, read-only `Puffer Party` (без имён и чата) и ленивый разбор завершённых раундов с экспортом в JSON v1 и формуло-безопасный UTF-8 BOM CSV.
+- **Доступность и производительность**: редизайн Popup/Options по WCAG 2.2 AA, `content.js` gzip `25.61 KiB` (≤ 50 KiB stretch), 1000-итерационные микробенчмарки `p95 ≤ 5 ms`.
+- **Релизная инженерия**: MIT `LICENSE`, `NOTICE.md`, монотонный маппинг SemVer → MV3, CycloneDX 1.5 / SPDX 2.3 SBOM, `SHA256SUMS.txt`, кросс-ОС CI (Linux/Windows/macOS) и эмулятор Firefox Android 142.0 / 161.0.
+
+### Pre-beta development history (0.1.0-alpha.1)
 
 - Establish WXT MV3 build targets for Chrome and Firefox, including a candidate Android compatibility declaration.
 - Add a small exact navigation-label catalog and reversible root-scoped DOM localization.
