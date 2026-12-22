@@ -22,10 +22,23 @@ export class QuestionPreviewController {
   private text: string | null = null;
   private pending?: AbortController;
 
+  private bergamotEnabled = false;
+
   constructor(
     private readonly changed: () => void,
     private readonly model = new NativeTextTranslator(undefined, "en-ru"),
+    private readonly bergamot?: (source: string, signal: AbortSignal) => Promise<string | null>,
   ) {}
+
+  setBergamotEnabled(enabled: boolean): void {
+    if (enabled === this.bergamotEnabled) return;
+    this.bergamotEnabled = enabled;
+    if (this.source && this.outcome !== "ready") {
+      this.cancel();
+      this.start();
+      this.changed();
+    }
+  }
 
   snapshot(): QuestionPreview {
     return { source: this.source, model: this.model.status, outcome: this.outcome, text: this.text };
@@ -42,8 +55,15 @@ export class QuestionPreviewController {
 
   // Call only in the trusted UI click, without an intervening await.
   activate(): void {
-    if (!this.source || this.model.status === "unsupported" ||
-        this.model.status === "preparing" || this.outcome === "pending") return;
+    if (!this.source || this.model.status === "preparing" || this.outcome === "pending") return;
+    if (this.model.status === "unsupported") {
+      if (this.bergamotEnabled && this.bergamot) {
+        this.cancel();
+        this.start();
+        this.changed();
+      }
+      return;
+    }
     if (this.model.status === "ready") {
       if (this.outcome !== "unavailable") return;
       this.cancel();
@@ -61,19 +81,38 @@ export class QuestionPreviewController {
 
   private start(): void {
     const source = this.source;
-    if (!source || this.model.status !== "ready" || this.outcome !== "idle") return;
-    const cached = this.model.cached(source, "");
-    if (cached !== null) {
-      this.outcome = "ready";
-      this.text = cached;
+    if (!source || this.outcome !== "idle") return;
+    if (this.model.status === "ready") {
+      const cached = this.model.cached(source, "");
+      if (cached !== null) {
+        this.outcome = "ready";
+        this.text = cached;
+        return;
+      }
+      const controller = new AbortController();
+      this.pending = controller;
+      this.outcome = "pending";
+      void this.model.translate(source, "", controller.signal).then((text) => {
+        if (text !== null || !this.bergamotEnabled || !this.bergamot || controller.signal.aborted) {
+          this.finish(controller, text);
+          return;
+        }
+        void this.bergamot(source, controller.signal).then(
+          (localText) => this.finish(controller, localText),
+          () => this.finish(controller, null),
+        );
+      }, () => this.finish(controller, null));
       return;
     }
-    const controller = new AbortController();
-    this.pending = controller;
-    this.outcome = "pending";
-    void this.model.translate(source, "", controller.signal).then((text) => {
-      this.finish(controller, text);
-    }, () => this.finish(controller, null));
+    if (this.bergamotEnabled && this.bergamot) {
+      const controller = new AbortController();
+      this.pending = controller;
+      this.outcome = "pending";
+      void this.bergamot(source, controller.signal).then(
+        (text) => this.finish(controller, text),
+        () => this.finish(controller, null),
+      );
+    }
   }
 
   private finish(controller: AbortController, text: string | null): void {

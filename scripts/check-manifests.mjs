@@ -7,7 +7,15 @@ for (const target of ["chrome-mv3", "firefox-mv3"]) {
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/, target);
   assert.deepEqual([...(manifest.permissions ?? [])].sort(), ["storage"], target);
   assert.deepEqual(manifest.optional_permissions ?? [], [], target);
-  assert.deepEqual(manifest.optional_host_permissions ?? [], ["https://api.mymemory.translated.net/*"], target);
+  assert.deepEqual([...(manifest.optional_host_permissions ?? [])].sort(), [
+    "https://api.mymemory.translated.net/*",
+    "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/*",
+  ], target);
+  assert.equal(
+    manifest.content_security_policy?.extension_pages,
+    "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
+    target,
+  );
   const scopes = new Set((manifest.content_scripts ?? []).flatMap((script) => script.matches ?? []));
   assert.deepEqual([...scopes], ["https://krillion.io/*"], target);
   for (const host of manifest.host_permissions ?? []) {
