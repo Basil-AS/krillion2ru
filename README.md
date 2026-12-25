@@ -1,66 +1,94 @@
+<div align="center">
+
 # Krillion2RU
 
+**Русская локализация для [krillion.io](https://krillion.io/) — Daily, Unlimited, Archive, Packs и Puffer Party**
+
 [![Extension CI](https://github.com/Basil-AS/krillion2ru/actions/workflows/extension-ci.yml/badge.svg)](https://github.com/Basil-AS/krillion2ru/actions/workflows/extension-ci.yml)
-[![Firefox Android Runtime](https://github.com/Basil-AS/krillion2ru/actions/workflows/android-runtime.yml/badge.svg)](https://github.com/Basil-AS/krillion2ru/actions/workflows/android-runtime.yml)
-[![Release](https://img.shields.io/github/v/release/Basil-AS/krillion2ru?include_prereleases)](https://github.com/Basil-AS/krillion2ru/releases)
+[![Firefox Android Runtime](https://github.com/Basil-AS/krillion2ru/actions/workflows/android-smoke.yml/badge.svg)](https://github.com/Basil-AS/krillion2ru/actions/workflows/android-smoke.yml)
+[![Store Preflight](https://github.com/Basil-AS/krillion2ru/actions/workflows/store-preflight.yml/badge.svg)](https://github.com/Basil-AS/krillion2ru/actions/workflows/store-preflight.yml)
+[![Release](https://img.shields.io/github/v/release/Basil-AS/krillion2ru?include_prereleases&label=Release&color=0284c7)](https://github.com/Basil-AS/krillion2ru/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-0e7490.svg)](wxt.config.ts)
 
-Независимое локальное MV3-расширение русской локализации для [`https://krillion.io/`](https://krillion.io/) с поддержкой **Chrome Desktop**, **Firefox Desktop (140+)**, **Firefox Android (142+)** и **Zen Browser**.
+<br>
 
-> **English summary**: Independent, local-first MV3 browser extension for Russian localization of `krillion.io`. Features a deterministic question template catalog, a CC0/Wikidata factual entity index (220+ entries) with explicit ambiguity resolution, an optional offline Mozilla Bergamot v0.6.0 (WASM, MPL-2.0) translation engine, multi-mode support (Daily, Unlimited, Archive, Packs, read-only Puffer Party), completed-round review & JSON/CSV export, and strict privacy isolation. Zero answer generation, zero gameplay automation, zero telemetry.
+[![Скачать последний релиз](https://img.shields.io/badge/GitHub_Releases-Скачать_ZIP-24292f?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Basil-AS/krillion2ru/releases/latest)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome_Web_Store-Готово_к_подаче-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](#статус-публикации-в-магазинах)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox_AMO_(Desktop_%2B_Android)-Готово_к_подаче-FF7139?style=for-the-badge&logo=firefox&logoColor=white)](#статус-публикации-в-магазинах)
+<br>
+[![Opera Add-ons](https://img.shields.io/badge/Opera_Add--ons-Совместимо_(Chrome_ZIP)-FF1B2D?style=for-the-badge&logo=opera&logoColor=white)](#статус-публикации-в-магазинах)
+[![Edge Add-ons](https://img.shields.io/badge/Edge_Add--ons-Совместимо_(Chrome_ZIP)-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white)](#статус-публикации-в-магазинах)
+[![Safari App Store](https://img.shields.io/badge/Safari_App_Store-В_планах_(Xcode)-000000?style=for-the-badge&logo=safari&logoColor=white)](#статус-публикации-в-магазинах)
+
+</div>
+
+---
+
+> **English summary**: Independent MV3 browser extension for Russian localization of `krillion.io` across Daily, Unlimited, Archive, Themed Packs, and Puffer Party. Features a zero-overlap live DOM adapter with subtle inline English original prompts, Latin letter/suffix preservation (`-ing`, `-ed`, `Q`, `Z`), a multi-provider translation cascade (Google Translate, MyMemory, Yandex Cloud, DeepL Free/Pro, LibreTranslate, Chrome Native, and offline Mozilla Bergamot WASM v0.6.0), L1/L2 IndexedDB caching, compact `300px` popup with live provider diagnostics, and completed-round review/export. Zero answer generation, zero gameplay automation, zero telemetry.
+
+---
+
+## Статус публикации в магазинах
+
+| Магазин / Платформа | Пакет сборки | Автоматическая проверка CI | Статус деплоя | Установка сейчас |
+|---|---|---|---|---|
+| **GitHub Releases** | `*-chrome.zip`, `*-firefox.zip`, `*-sources.zip` + SBOM + `SHA256SUMS.txt` | Автопубликация по тегу (`release.yml`) | **Опубликовано (`v0.9.0-beta.3`)** | [Скачать с Releases](https://github.com/Basil-AS/krillion2ru/releases) |
+| **Chrome Web Store** *(Chrome, Brave, Яндекс.Браузер)* | `*-chrome.zip` (MV3) | Playwright E2E (8 тестов), живой `krillion.io`, бюджеты, манифест | **Готово к первичной подаче** *(секреты настроены, ожидается первичная карточка)* | [Ручная установка Chrome](#chrome--chromium--brave--opera--edge) |
+| **Firefox Add-ons (AMO)** *(Desktop 140+, Android 142+, Zen)* | `*-firefox.zip` + `*-sources.zip` (MV3) | `web-ext lint` (0/0/0), Firefox 140/162 Desktop, Android 142/161 эмулятор API 35 | **Готово к первичной подаче** *(секреты настроены, ожидается первичная карточка)* | [Ручная установка Firefox](#firefox-desktop-140--zen-browser) |
+| **Opera Add-ons** | `*-chrome.zip` (Chromium MV3) | Совместимый Chromium MV3 пакет | **Готово к подаче** *(в Opera также работает установка из CWS)* | [Ручная установка](#chrome--chromium--brave--opera--edge) |
+| **Microsoft Edge Add-ons** | `*-chrome.zip` (Chromium MV3) | Совместимый Chromium MV3 пакет | **Готово к подаче** *(бесплатный стор, тот же ZIP)* | [Ручная установка](#chrome--chromium--brave--opera--edge) |
+| **Safari (macOS / iOS App Store)** | Требуется Xcode-обёртка (`safari-web-extension-converter`) | — | **В планах** *(требуется macOS + Apple Developer Program \$99/год)* | Не доступно |
+
+> **Примечание по статусам**: загрузка в магазин ≠ одобрение модерацией. Автоматический деплой в Chrome Web Store и Firefox AMO включается только после ручного создания первичных карточек (ограничение API v2), включения защиты ветки `master` и стабильного релиза `v1.0.0`. Подробности процесса — в [docs/CI-CD.md](docs/CI-CD.md).
 
 ---
 
 ## Возможности
 
-| Модуль | Описание | Сетевые запросы |
+| Модуль | Что делает | Сетевые запросы |
 |---|---|---|
-| **Навигация и хром** | Обратимая локализация меню (`#site-menu`), интро, HUD, подсказок и кнопок `krillion.io` с безопасным стартом после гидратации React | Нет |
-| **Вопросы и ограничения** | 115+ локальных шаблонов (перевод уже на этапе `preview`) + онлайн/офлайн перевод неизвестных вопросов с сохранением чисел, годов и wordplay | Только для неизвестных вопросов при включённом онлайн-переводе |
-| **Индекс сущностей (CC0)** | 220+ фактологических записей (фильмы, книги, страны, игры, музыка, наука) с кнопками выбора при неоднозначности | Нет |
-| **Режимы отображения** | `Русский` (оригинал по кнопке), `Двуязычный (RU + EN)`, `Только оригинал (EN)` | Нет |
-| **Подстановка в одно действие** | Подстановка готового однозначного перевода ответа по штатному `Dive` / `Enter` или клику по плашке предпросмотра | Нет |
-| **Мультипровайдерный перевод** | Каскад: **Google Translate** (без ключа), **MyMemory** (без ключа), **Яндекс Облако** (API-ключ), **DeepL** Free/Pro (API-ключ), **LibreTranslate / свой URL**, **Chrome Native** и **офлайн Bergamot WASM** | Только выбранный провайдер (можно переключить на 100% офлайн) |
-| **Офлайн-перевод Bergamot** | Встроенный движок Mozilla Bergamot v0.6.0 (WASM, MPL-2.0) + загружаемые по клику модели `ru-en` / `en-ru` с проверкой SHA-256 и локальным импортом | Только при явном скачивании весов модели |
-| **Кэш L1 + L2 (IndexedDB)** | Синхронный L1-кэш вкладки + персистентный L2-кэш в IndexedDB расширения (512 записей / 7 дней, LRU) | Нет |
-| **Все режимы Krillion** | `Daily`, `Unlimited`, `Archive`, `Packs` и `Puffer Party` (лобби + активные раунды; имена игроков, чат и поля комнаты не затрагиваются) | Только текст вопроса/черновика ответа (без имён и чата) |
-| **Разбор и экспорт** | Ленивый перевод завершённых раундов (`.ds-done` / `.ds-reveal`) и экспорт в JSON v1 и UTF-8 BOM CSV (защита от формул) | Нет |
-| **Доступность (WCAG 2.2 AA)** | Светлая/тёмная темы, `prefers-contrast: more`, `prefers-reduced-motion`, touch-цели `≥ 44px`, ширина `320px` без переполнения | Нет |
-
----
-
-## Поддерживаемые браузеры и статус проверки
-
-| Платформа | Сборка | Автоматическая проверка | Статус |
-|---|---|---|---|
-| **Chrome / Chromium Desktop** | `*-chrome.zip` (MV3) | Playwright E2E (8 спецификаций), проверка на живом `krillion.io`, манифест и бюджеты | Проверено в CI и на живом сайте |
-| **Firefox Desktop 140+** | `*-firefox.zip` (MV3) | `web-ext lint` (0/0/0), Gecko 140.0 + актуальный Firefox в CI | Проверено в CI |
-| **Firefox Android 142+** | `*-firefox.zip` (MV3) | Эмулятор API 35 с установленными APK 142.0 и 161.0 в CI | Проверено в эмуляторе CI; тест на физическом ARM64-телефоне требуется до `1.0.0` |
-| **Zen Browser** | `*-firefox.zip` (MV3) | Совместимый Gecko MV3 пакет | Требует ручной проверки до `1.0.0` |
+| **Навигация и игровой интерфейс** | Обратимый перевод меню (`#site-menu`), интро, HUD, подсказок, кнопки `НЫРНУТЬ` и лобби `Puffer Party` со стартом после гидратации React (`0` ошибок консоли) | Нет |
+| **Вопросы + мелкий оригинал (EN)** | Перевод вопроса уже в фазе `preview` (до появления поля ввода) + мелкая приглушённая строка оригинала прямо под вопросом для удержания контекста (`Русский + EN` / `Только русский` / `Только оригинал`) | Только для новых вопросов при включённом онлайн-переводе |
+| **Защита латиницы и wordplay** | Сохраняет английские буквы и окончания (`-ing`, `-ed`, `starting with Q`, `without the letter E`), годы и пороги IMDb нетронутыми и в локальных шаблонах, и при онлайн-переводе | Нет / защитные токены |
+| **Перевод ответов без наложения** | Плавающая плашка ответа скрыта до ввода русского текста, динамически позиционируется ровно над `form.ds-dock` (`ResizeObserver`), поддерживает подстановку в одно действие по клику / `Enter` / `НЫРНУТЬ` и кнопки выбора года при неоднозначности | Только если нет в локальном словаре |
+| **Мультипровайдерный перевод** | Быстрый авто-каскад: **Google Translate** (без ключа) → **MyMemory** (без ключа) + поддержка **Яндекс Облако** (API-ключ), **DeepL Free/Pro** (API-ключ), **LibreTranslate / свой URL**, **Chrome Native** и **офлайн Bergamot WASM** | Только выбранный провайдер (можно работать 100% офлайн) |
+| **Офлайн Bergamot WASM v0.6.0** | Встроенный движок Mozilla (MPL-2.0) + загрузка моделей `RU↔EN` в один клик прямо из Popup или Options с проверкой SHA-256 и локальным импортом | Только при явном скачивании моделей |
+| **Кэш L1 + L2 (IndexedDB)** | Мгновенный кэш вкладки + персистентный L2-кэш расширения (512 записей / 7 дней, LRU) | Нет |
+| **Все режимы Krillion** | `Daily`, `Unlimited`, `Archive`, `Packs` и `Puffer Party` (лобби + активные раунды; никнеймы, чат и поля комнаты не затрагиваются) | Только текст вопроса/ответа |
+| **Компактный Popup и диагностика** | Компактное окно (`300px`) с живым статус-бейджем, проверкой доступности переводчиков («Проверить») и загрузкой офлайн-моделей; WCAG 2.2 AA, светлая/тёмная темы, touch-цели `≥ 44px` | Только по нажатию «Проверить» |
+| **Разбор раундов и экспорт** | Ленивый перевод завершённых раундов (`.ds-done` / `.ds-reveal`) и экспорт в JSON v1 и UTF-8 BOM CSV (защита от формул) | Нет |
 
 ---
 
 ## Быстрая установка
 
-### Из готовых релизов GitHub (рекомендуется)
+### Из готовых релизов GitHub (рекомендуется до публикации в сторах)
 
-Скачайте архив нужного браузера со страницы [Releases](https://github.com/Basil-AS/krillion2ru/releases) и проверьте контрольную сумму:
+Скачайте нужный архив со страницы [Releases](https://github.com/Basil-AS/krillion2ru/releases) и при желании проверьте контрольную сумму:
 
 ```bash
 sha256sum -c SHA256SUMS.txt
 ```
 
-- **Chrome / Chromium (Linux / Windows / macOS)**:
-  1. Распакуйте `krillion2ru-*-chrome.zip`.
-  2. Откройте `chrome://extensions/`, включите «Режим разработчика» (Developer mode).
-  3. Нажмите «Загрузить распакованное расширение» и выберите распакованную папку.
-- **Firefox Desktop 140+ / Zen Browser**:
-  1. Откройте `about:debugging#/runtime/this-firefox`.
-  2. Нажмите «Загрузить временное дополнение» и выберите `krillion2ru-*-firefox.zip` (или `manifest.json` из распакованной папки).
-- **Firefox Android 142+**:
-  1. Для локальной отладки через `adb`: `pnpm run dev:android` или `web-ext run --target=firefox-android`.
-  2. Установка подписанного дополнения из AMO станет доступна после первичной публикации листинга мейнтейнером.
+#### Chrome / Chromium / Brave / Opera / Edge
+
+1. Распакуйте `krillion2ru-*-chrome.zip` в постоянную папку.
+2. Откройте страницу расширений (`chrome://extensions/`, `opera://extensions/` или `edge://extensions/`).
+3. Включите **«Режим разработчика»** (Developer mode).
+4. Нажмите **«Загрузить распакованное расширение»** и выберите распакованную папку.
+5. Откройте или перезагрузите `https://krillion.io/`.
+
+#### Firefox Desktop 140+ / Zen Browser
+
+1. Откройте `about:debugging#/runtime/this-firefox`.
+2. Нажмите **«Загрузить временное дополнение»** и выберите `krillion2ru-*-firefox.zip` (или `manifest.json` из распакованной папки).
+3. Постоянная установка без переустановки при перезапуске браузера станет доступна после подписания в AMO.
+
+#### Firefox Android 142+
+
+1. Для локальной отладки через `adb`: `pnpm run dev:android` или `web-ext run --target=firefox-android`.
+2. Установка подписанного дополнения из AMO станет доступна после первичной публикации листинга.
 
 ### Сборка из исходников (Linux / Windows / macOS)
 
@@ -78,21 +106,20 @@ pnpm run zip:firefox
 
 ---
 
-## Настройка офлайн-движка Bergamot (WASM)
+## Настройка переводчиков и офлайн-режима
 
-1. Откройте страницу настроек расширения (**Popup → Переводчики, Bergamot и настройки**).
-2. Включите **«Включить локальный офлайн-перевод Bergamot»**.
-3. Нажмите **«Скачать RU → EN»** (~35 МБ) и/или **«Скачать EN → RU»** (~34 МБ) и подтвердите опциональное разрешение для хоста моделей Mozilla (`storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data`).
-4. Все три файла пары (`.bin`, `.s2t.bin`, `.spm`) распаковываются локально через `DecompressionStream("gzip")`, проверяются по закреплённым SHA-256 и сохраняются в IndexedDB расширения.
-5. Для полностью изолированной среды доступен **локальный импорт файлов** (раскрывающийся блок «Импорт локальных файлов модели»).
+- **По умолчанию (без ключей)**: работает каскад **«Авто (Google — быстрый + ключи)»** — сначала локальные шаблоны/словарь, затем Google Translate, резервом MyMemory.
+- **Свои API-ключи (Yandex Cloud / DeepL / LibreTranslate)**: откройте **Popup → «Ключи и настройки»**, введите ключ и нажмите **«Сохранить ключи»**. Ключи хранятся только в `browser.storage.local` и никогда не передаются на страницу игры.
+- **100% офлайн (Bergamot WASM)**: выберите в Popup переводчик **«Bergamot WASM (офлайн)»** и нажмите **«Скачать офлайн-модели (RU↔EN)»** прямо в окне расширения (файлы проверяются по SHA-256 и сохраняются в IndexedDB). Также поддерживается локальный импорт файлов в Options.
+- **Проверка работы**: нажмите **«Проверить»** в Popup — расширение проверит ключи/модели и выполнит короткий тестовый перевод с замером времени отклика.
 
 ---
 
 ## Приватность и честная игра
 
-- **Минимальные разрешения**: `storage` и хост-доступ только к `https://krillion.io/*`. Все сетевые источники (веса моделей Mozilla и опциональный MyMemory) находятся в `optional_host_permissions` и никогда не активируются без явного клика пользователя.
-- **Никаких читов и автоматизации**: расширение не генерирует ответы, не подсказывает редкие варианты, не читает скрытые данные, не изменяет таймер и не отправляет ответы без действия пользователя.
-- **Обезличенная диагностика**: локальный журнал хранит не более 50 категориальных событий без черновиков, вопросов, URL с параметрами и токенов.
+- **Минимальные разрешения**: `storage` и доступ к `https://krillion.io/*`, а для работы онлайн-перевода из коробки — `https://translate.googleapis.com/*` и `https://api.mymemory.translated.net/*`. Хосты Yandex Cloud, DeepL, LibreTranslate и моделей Mozilla Bergamot вынесены в `optional_host_permissions` и запрашиваются только по клику пользователя.
+- **Никаких читов и автоматизации**: расширение не генерирует ответы, не подсказывает редкие варианты, не читает скрытые данные, не меняет таймер и не отправляет ответы без действия пользователя.
+- **Обезличенная диагностика**: локальный журнал хранит не более 50 категориальных событий без черновиков, вопросов, ключей и персональных данных.
 - Подробности: [docs/PRIVACY.md](docs/PRIVACY.md), [SECURITY.md](SECURITY.md), [NOTICE.md](NOTICE.md).
 
 ---
@@ -101,10 +128,11 @@ pnpm run zip:firefox
 
 | Проблема | Причина и решение |
 |---|---|
-| Вопрос остался на английском | Вопрос содержит нестандартное ограничение (например, подсчёт букв/wordplay) или отсутствует в каталоге шаблонов — это намеренная защита от искажения правил. Включите Bergamot `EN → RU` или Chrome Native Translator для машинного предпросмотра. |
-| Ответ не подставляется по `Dive` / `Enter` | Подстановка в одно действие работает только для однозначных словарных совпадений при включённой опции в настройках. Для неоднозначных названий выберите нужный год кнопкой `Выбрать: ...`. |
+| После обновления расширения ничего не изменилось | Замените файлы в распакованной папке, нажмите **«Обновить»** на `chrome://extensions/` и перезагрузите вкладку `krillion.io`. |
+| Не видно мелкой строки оригинала под вопросом | Откройте Popup и выберите **«Отображение вопросов → Русский + мелкий оригинал (EN)»** (или нажмите «Сбросить настройки» в Options). |
+| Переводчик не отвечает или показывает ошибку | Нажмите **«Проверить»** в Popup: бейдж покажет точную причину (нет ключа, не скачаны офлайн-модели, сеть). При лимитах Google/MyMemory укажите свой бесплатный ключ DeepL/Yandex или переключитесь на офлайн **Bergamot WASM**. |
 | Ошибка SHA-256 при импорте модели Bergamot | Убедитесь, что выбраны файлы архитектуры `base-memory` из закреплённой ревизии Mozilla (`src/translation/bergamot-registry.ts`), соответствующие выбранной паре (`ru-en` или `en-ru`). |
-| Расширение не активируется на `/faq` или `/account` | Адаптеры игровых режимов намеренно не монтируются на неигровых страницах (локализуется только навигация). |
+| Расширение не активируется на `/faq` или `/account` | Игровые адаптеры намеренно не монтируются на неигровых страницах (локализуется только навигация). |
 
 ---
 
