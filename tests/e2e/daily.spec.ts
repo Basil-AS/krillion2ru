@@ -34,9 +34,12 @@ test("local Daily is opt-in, preserves restrictions and never submits implicitly
     await expect(panel).toHaveCount(0);
     await experimental.check();
     await expect(prompt).toHaveText("Назовите фильм с женщиной в главной роли (не менее 2,000 голосов на IMDb)");
-    await panel.getByRole("button", { name: "Оригинал" }).click();
     await expect(panel.locator("span[lang=en]")).toBeVisible();
     await expect(panel.locator("span[lang=en]")).toHaveText("Name a movie starring a woman (2,000+ IMDb votes)");
+    await panel.getByRole("button", { name: "Оригинал" }).click();
+    await expect(panel.locator("span[lang=en]")).toBeHidden();
+    await panel.getByRole("button", { name: "Оригинал" }).click();
+    await expect(panel.locator("span[lang=en]")).toBeVisible();
 
     await input.fill("Храбрая сердцем");
     const insert = panel.getByRole("button", { name: "Использовать: Brave", exact: true });

@@ -23,7 +23,49 @@ export type OnlineTranslateResponse = Readonly<{
 }>;
 
 const MAX_TEXT_LENGTH = 1024;
-const PROVIDER_TIMEOUT_MS = 3500;
+const PROVIDER_TIMEOUT_MS = 2500;
+
+const LATIN_PLACEHOLDER_BASE = 99000;
+const SKIP_ARTICLES = new Set(["a", "an", "the", "in", "on", "of", "to", "or", "and"]);
+
+export function protectLatinPatterns(source: string): { masked: string; tokens: string[] } {
+  const tokens: string[] = [];
+  const mask = (token: string): string => {
+    const id = LATIN_PLACEHOLDER_BASE + tokens.length;
+    tokens.push(token);
+    return String(id);
+  };
+
+  // 1. Hyphenated suffixes/prefixes like -ing, -ed, -tion, un-, re-
+  let masked = source.replace(/(?<![A-Za-z])(-[A-Za-z]{1,10}|[A-Za-z]{1,10}-)(?![A-Za-z])/g, (m) => mask(m));
+
+  // 2. Quoted Latin letters/substrings like "Q", 'ing', "-ed"
+  masked = masked.replace(/(["'«»`])([A-Za-z-]{1,10})\1/g, (_m, _q, inner: string) => mask(inner));
+
+  // 3. Explicit letter/ending qualifiers: "starting with Q", "ending in ing", "letter Z", "without the letter E"
+  masked = masked.replace(
+    /\b((?:the\s+)?letters?|starts?\s+with(?:\s+the\s+letter)?|starting\s+with(?:\s+the\s+letter)?|begins?\s+with(?:\s+the\s+letter)?|beginning\s+with(?:\s+the\s+letter)?|ends?\s+(?:with|in)(?:\s+the\s+(?:letter|suffix))?|ending\s+(?:with|in)(?:\s+the\s+(?:letter|suffix))?|contains?(?:\s+the\s+letter)?|containing(?:\s+the\s+letter)?|without\s+the\s+letter|with\s+double)\s+([A-Za-z]{1,6})\b/gi,
+    (full, prefix: string, target: string) => {
+      if (SKIP_ARTICLES.has(target.toLowerCase()) && target !== target.toUpperCase()) return full;
+      return `${prefix} ${mask(target)}`;
+    },
+  );
+
+  return { masked, tokens };
+}
+
+export function restoreLatinPatterns(translated: string, tokens: readonly string[]): string {
+  if (tokens.length === 0) return translated;
+  let out = translated;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const placeholder = String(LATIN_PLACEHOLDER_BASE + i);
+    const token = tokens[i];
+    if (token !== undefined) {
+      out = out.replaceAll(placeholder, `«${token}»`);
+    }
+  }
+  return out;
+}
 
 function numericTokens(text: string): string[] {
   return text.match(/\d+(?:[.,]\d+)*/gu) ?? [];
@@ -290,6 +332,12 @@ export class OnlineTranslationBroker {
       }
     }
 
+    const protectedInput =
+      sourceLang === "en" && targetLang === "ru"
+        ? protectLatinPatterns(text)
+        : { masked: text, tokens: [] as string[] };
+    const queryText = protectedInput.masked;
+
     const now = Date.now();
     for (const providerId of providers) {
       if (signal.aborted) break;
@@ -300,12 +348,12 @@ export class OnlineTranslationBroker {
       let candidate: string | null = null;
       try {
         if (providerId === "google") {
-          candidate = await translateWithGoogle(text, sourceLang, targetLang, deadline, this.fetchImpl);
+          candidate = await translateWithGoogle(queryText, sourceLang, targetLang, deadline, this.fetchImpl);
         } else if (providerId === "mymemory") {
-          candidate = await translateWithMyMemory(text, sourceLang, targetLang, deadline, this.fetchImpl);
+          candidate = await translateWithMyMemory(queryText, sourceLang, targetLang, deadline, this.fetchImpl);
         } else if (providerId === "yandex") {
           candidate = await translateWithYandex(
-            text,
+            queryText,
             sourceLang,
             targetLang,
             settings.yandexApiKey,
@@ -315,7 +363,7 @@ export class OnlineTranslationBroker {
           );
         } else if (providerId === "deepl") {
           candidate = await translateWithDeepL(
-            text,
+            queryText,
             sourceLang,
             targetLang,
             settings.deeplApiKey,
@@ -324,7 +372,7 @@ export class OnlineTranslationBroker {
           );
         } else if (providerId === "libretranslate") {
           candidate = await translateWithLibreTranslate(
-            text,
+            queryText,
             sourceLang,
             targetLang,
             settings.libreUrl,
@@ -339,7 +387,8 @@ export class OnlineTranslationBroker {
 
       if (signal.aborted) return { text: null, provider: "", cached: false };
 
-      const valid = sanitizeTranslationOutput(text, candidate, sourceLang, targetLang);
+      const restored = candidate !== null ? restoreLatinPatterns(candidate, protectedInput.tokens) : null;
+      const valid = sanitizeTranslationOutput(text, restored, sourceLang, targetLang);
       if (valid !== null) {
         this.cooldownUntil.delete(providerId);
         void putCachedTranslation(
