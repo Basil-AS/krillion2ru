@@ -1,7 +1,7 @@
 {
   "name": "krillion2ru",
   "private": true,
-  "version": "0.1.0-alpha.1",
+  "version": "0.9.0-beta.1",
   "description": "Independent local-first Russian localization for Krillion",
   "type": "module",
   "packageManager": "pnpm@10.34.10",
