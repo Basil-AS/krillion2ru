@@ -4,27 +4,30 @@ import { resolveLocalAnswer, resolveLocalCandidates } from "../../entities/local
 import { type Category, translateQuestion } from "../../i18n/questions";
 import { BERGAMOT_ID } from "../../translation/bergamot-broker";
 import { BergamotClient } from "../../translation/bergamot-client";
-import { NativeAnswerTranslator } from "../../translation/native";
-import { QuestionPreviewController } from "../../translation/question-preview";
 import { TranslationFailover } from "../../translation/failover";
 import { MYMEMORY_ID } from "../../translation/mymemory";
+import { NativeAnswerTranslator } from "../../translation/native";
+import { OnlineTranslationClient } from "../../translation/online-client";
+import { providerDisplayName } from "../../translation/providers";
+import { QuestionPreviewController } from "../../translation/question-preview";
 import { RemoteAnswerTranslator } from "../../translation/remote-client";
-import { isSinglePlayerGameRoute, routeSessionKey } from "./registry";
+import { isPlayableGameRoute, routeSessionKey } from "./registry";
 import { VERDICT_SELECTOR, VerdictLocalizer } from "./verdict";
 
-// Candidate selectors from independent extensions. Not a verified live
-// contract. Only the normal Daily root route with one compatible visible card.
 const CARD = ".ds-card";
+const DOCK = "form.ds-dock, .ds-dock";
 const CONTROL = ".prompt, input.ds-input, button.ds-dive-btn";
 const BLOCKED = '.gone, .pf-newcat, [hidden], [aria-hidden="true"]';
 const OWN = "data-kr2-daily";
+const ONLINE_MULTI_ID = "online-multi";
 
 type Surface = Readonly<{
   card: Element;
+  dock: Element | null;
   prompt: HTMLElement;
   label: Text;
-  input: HTMLInputElement;
-  submit: HTMLButtonElement;
+  input: HTMLInputElement | null;
+  submit: HTMLButtonElement | null;
 }>;
 type PromptChange = Readonly<{ node: Text; original: string; translated: string }>;
 
@@ -34,55 +37,113 @@ function visible(element: HTMLElement): boolean {
   return style.visibility === "visible" && style.display !== "none";
 }
 
-function findSurface(cards: readonly Element[]): Surface | null {
+function isGameInput(input: HTMLInputElement): boolean {
+  if (!visible(input) || input.disabled || input.readOnly) return false;
+  if (input.type && input.type !== "text") return false;
+  // Never hijack Puffer Party lobby nickname (maxlength=16) or room code (maxlength=4) inputs.
+  if (input.closest(".pf-door")) return false;
+  return true;
+}
+
+function findPromptText(prompt: HTMLElement): Text | null {
+  if (prompt.childNodes.length === 1 && prompt.firstChild instanceof Text) {
+    return prompt.firstChild;
+  }
+  let found: Text | null = null;
+  for (const child of prompt.childNodes) {
+    if (child instanceof Text && child.data.trim()) {
+      if (found) return null;
+      found = child;
+    } else if (child instanceof Element) {
+      return null;
+    }
+  }
+  return found;
+}
+
+function findSurface(doc: Document, cards: readonly Element[]): Surface | null {
   let found: Surface | null = null;
   for (const card of cards) {
     if (!(card instanceof HTMLElement) || !visible(card)) continue;
     const prompts = card.querySelectorAll<HTMLElement>(".prompt");
-    const inputs = card.querySelectorAll<HTMLInputElement>("input.ds-input");
-    const submits = card.querySelectorAll<HTMLButtonElement>("button.ds-dive-btn");
-    if (prompts.length !== 1 || inputs.length !== 1 || submits.length !== 1) continue;
-    const prompt = prompts[0], input = inputs[0], submit = submits[0];
-    if (!prompt || !input || !submit || !visible(prompt) || !visible(input) || !visible(submit) ||
-        input.disabled || input.readOnly || input.type !== "text" ||
-        prompt.childNodes.length !== 1 || !(prompt.firstChild instanceof Text)) continue;
-    if (found) return null;
-    found = { card, prompt, label: prompt.firstChild, input, submit };
+    if (prompts.length !== 1) continue;
+    const prompt = prompts[0];
+    if (!prompt || !visible(prompt)) continue;
+    const label = findPromptText(prompt);
+    if (!label) continue;
+
+    // Layout A (synthetic fixtures): input and submit are inside .ds-card.
+    const cardInputs = [...card.querySelectorAll<HTMLInputElement>("input.ds-input")].filter(isGameInput);
+    const cardSubmits = [...card.querySelectorAll<HTMLButtonElement>("button.ds-dive-btn")].filter(visible);
+    if (cardInputs.length === 1 && cardSubmits.length === 1 && cardInputs[0] && cardSubmits[0]) {
+      if (found) return null;
+      found = { card, dock: null, prompt, label, input: cardInputs[0], submit: cardSubmits[0] };
+      continue;
+    }
+
+    // Layout B (live krillion.io): .ds-card holds the prompt while form.ds-dock is a sibling inside .ds-root.
+    const dsRoot = card.closest(".ds-root");
+    const root = dsRoot ?? doc.body;
+    const docks = [...root.querySelectorAll<HTMLElement>(DOCK)].filter(visible);
+    let matchedDock = false;
+    for (const dock of docks) {
+      if (dock.closest(".pf-door")) continue;
+      const dockInputs = [...dock.querySelectorAll<HTMLInputElement>("input.ds-input")].filter(isGameInput);
+      const dockSubmits = [...dock.querySelectorAll<HTMLButtonElement>("button.ds-dive-btn")].filter(visible);
+      if (dockInputs.length === 1 && dockSubmits.length === 1 && dockInputs[0] && dockSubmits[0]) {
+        if (found) return null;
+        found = { card, dock, prompt, label, input: dockInputs[0], submit: dockSubmits[0] };
+        matchedDock = true;
+        break;
+      }
+    }
+    // Live krillion.io preview phase: .ds-card .prompt is visible ~2s before form.ds-dock mounts.
+    if (!matchedDock && dsRoot) {
+      if (found) return null;
+      found = { card, dock: null, prompt, label, input: null, submit: null };
+    }
   }
   return found;
 }
 
 function sameSurface(a: Surface | null, b: Surface): boolean {
-  return a?.card === b.card && a.label === b.label && a.input === b.input && a.submit === b.submit;
+  return (
+    a?.card === b.card &&
+    a.dock === b.dock &&
+    a.label === b.label &&
+    a.input === b.input &&
+    a.submit === b.submit
+  );
 }
 
-function show(element: HTMLElement, visible: boolean): void {
-  element.hidden = !visible;
-  element.style.display = visible ? "" : "none";
+function show(element: HTMLElement, visibleFlag: boolean): void {
+  element.hidden = !visibleFlag;
+  element.style.display = visibleFlag ? "" : "none";
 }
 
 function containsMatch(node: Node, selector: string): boolean {
   return node instanceof Element && (node.matches(selector) || !!node.querySelector(selector));
 }
 
-// Local only. No submit injection, timer changes, background polling, or
-// network bridge. Explicit insertion is a temporary safe UX until the
-// native one-action handoff has been verified on the live game.
 export class DailyLocalizer {
   private readonly state = new GameStateEngine();
   private readonly native = new NativeAnswerTranslator();
   private readonly bergamot = new BergamotClient();
+  private readonly online = new OnlineTranslationClient();
   private readonly questionTranslation = new QuestionPreviewController(
-    () => this.renderQuestion(),
+    () => this.onQuestionTranslationChanged(),
     undefined,
     (source, signal) => this.bergamot.translate("en-ru", source, this.category, signal),
+    (source, signal) => this.online.translate("en", "ru", source, this.category, signal).then((r) => r?.text ?? null),
   );
   private readonly remote = new RemoteAnswerTranslator();
   private readonly verdict = new VerdictLocalizer();
   private displayMode: DisplayMode = "ru";
   private bergamotEnabled = false;
+  private onlineEnabled = false;
   private remoteEnabled = false;
   private exactNativeHandoff = false;
+  private lastOnlineProvider = "";
   private readonly failover = new TranslationFailover([{
     id: "browser-native", privacy: "local",
     ready: () => this.native.status === "ready",
@@ -91,6 +152,15 @@ export class DailyLocalizer {
     id: BERGAMOT_ID, privacy: "local",
     ready: () => this.bergamotEnabled && !this.doc.hidden,
     translate: (request, signal) => this.bergamot.translate("ru-en", request.text, this.category, signal),
+  }, {
+    id: ONLINE_MULTI_ID, privacy: "remote",
+    ready: () => this.onlineEnabled && !this.doc.hidden,
+    translate: async (request, signal) => {
+      if (!this.canOnlineAnswer(request.text)) return null;
+      const res = await this.online.translate("ru", "en", request.text, this.category, signal);
+      this.lastOnlineProvider = res?.provider ?? "";
+      return res?.text ?? null;
+    },
   }, {
     id: MYMEMORY_ID, privacy: "remote",
     ready: () => this.remoteEnabled && !this.doc.hidden,
@@ -130,7 +200,6 @@ export class DailyLocalizer {
   suspend(): void {
     if (!this.enabled || this.faulted) return;
     try {
-      // Cancel work for the hidden tab, retaining the actual user's input.
       this.state.setDraft("", this.composing);
       this.questionTranslation.setSource(null);
       this.renderDraft(null, "", []);
@@ -157,6 +226,18 @@ export class DailyLocalizer {
     }
   }
 
+  setOnlineEnabled(enabled: boolean): void {
+    if (enabled === this.onlineEnabled) return;
+    this.onlineEnabled = enabled;
+    this.questionTranslation.setOnlineEnabled(enabled);
+    if (!enabled) this.online.reset();
+    this.failover.reset();
+    if (this.active) {
+      this.state.setDraft("", this.composing);
+      this.resolveDraft();
+    }
+  }
+
   setExactNativeHandoff(enabled: boolean): void {
     this.exactNativeHandoff = enabled;
   }
@@ -164,8 +245,6 @@ export class DailyLocalizer {
   setRemoteEnabled(enabled: boolean): void {
     if (enabled === this.remoteEnabled) return;
     this.remoteEnabled = enabled;
-    // Cancel existing work and discard previously consented remote cache
-    // entries. The actual native input is never edited here.
     this.remote.reset();
     this.failover.reset();
     if (this.active) {
@@ -184,15 +263,27 @@ export class DailyLocalizer {
     this.enabled = true;
     this.observer = new MutationObserver((records) => {
       for (const record of records) {
+        if (record.type === "attributes") {
+          if (record.target instanceof Element && record.target.matches(".ds-root, .ds-card, form.ds-dock, .ds-dock")) {
+            this.schedule();
+            return;
+          }
+          continue;
+        }
         for (const node of [...record.addedNodes, ...record.removedNodes]) {
-          if (containsMatch(node, CARD)) {
+          if (containsMatch(node, `${CARD}, ${DOCK}, input.ds-input`)) {
             this.schedule();
             return;
           }
         }
       }
     });
-    this.observer.observe(this.doc, { childList: true, subtree: true });
+    this.observer.observe(this.doc, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-phase", "hidden", "aria-hidden", "class"],
+    });
     this.refresh();
   }
 
@@ -256,8 +347,6 @@ export class DailyLocalizer {
   }
 
   private failOpen(): void {
-    // Fault isolation: stop only the experimental adapter until explicitly
-    // disabled and enabled again. Never interrupt the site's own event path.
     this.faulted = true;
     try {
       this.stop();
@@ -266,23 +355,64 @@ export class DailyLocalizer {
     }
   }
 
+  private onQuestionTranslationChanged(): void {
+    if (!this.enabled || this.faulted) return;
+    this.applyPromptTranslation();
+    this.renderQuestion();
+  }
+
+  private applyPromptTranslation(): void {
+    const surface = this.active;
+    if (!surface) return;
+    if (this.displayMode === "original") {
+      this.restorePrompt();
+      return;
+    }
+    const source = this.source;
+    const localTemplate = translateQuestion(source);
+    const machineSnap = this.questionTranslation.snapshot();
+    const translatedText = localTemplate?.text ??
+      (machineSnap.source === source && machineSnap.outcome === "ready" ? machineSnap.text : null);
+
+    if (!translatedText) return;
+    if (this.change?.node === surface.label && surface.label.data === this.change.translated) return;
+
+    this.restorePrompt();
+    const original = surface.label.data;
+    const offset = original.indexOf(source);
+    if (offset >= 0) {
+      const value = original.slice(0, offset) + translatedText + original.slice(offset + source.length);
+      this.change = { node: surface.label, original, translated: value };
+      surface.label.data = value;
+      if (this.original) this.original.textContent = original.trim();
+    }
+    if (this.originalButton && this.original) {
+      show(this.originalButton, !!this.change);
+      if (this.displayMode === "bilingual" && this.change) {
+        show(this.original, true);
+        this.originalButton.setAttribute("aria-expanded", "true");
+      }
+    }
+    this.renderPanelVisibility();
+  }
+
   private refreshUnsafe(): void {
-    const onGameRoute = isSinglePlayerGameRoute(this.doc.location.pathname);
+    const onGameRoute = isPlayableGameRoute(this.doc.location.pathname);
     const currentSession = routeSessionKey(this.doc.location);
     if (!onGameRoute || (this.lastSessionKey && this.lastSessionKey !== currentSession)) {
       this.questionTranslation.reset();
       this.native.reset();
       this.bergamot.reset();
+      this.online.reset();
       this.remote.reset();
       this.failover.reset();
       this.detach();
     }
     this.lastSessionKey = onGameRoute ? currentSession : "";
     const candidates = onGameRoute ? [...this.doc.querySelectorAll(CARD)] : [];
-    // A changed/malformed page must not turn this into a whole-page scanner.
     const cards = candidates.length <= 8 ? candidates : [];
     this.syncRoots(cards);
-    const surface = findSurface(cards);
+    const surface = findSurface(this.doc, cards);
     if (!surface) {
       this.detach();
       return;
@@ -298,25 +428,9 @@ export class DailyLocalizer {
       this.detach();
       this.attach(surface, source);
     }
-    // Reapply an exact translation if the page re-rendered the same English
-    // text. In "original" mode keep the English prompt untouched while still
-    // offering draft translation and entity resolution.
-    if (this.displayMode === "original") {
-      this.restorePrompt();
-    } else if (!this.change || surface.label.data !== this.change.translated) {
-      this.restorePrompt();
-      const translated = translateQuestion(source);
-      if (translated) {
-        const original = surface.label.data;
-        const offset = original.indexOf(source);
-        if (offset >= 0) {
-          const value = original.slice(0, offset) + translated.text + original.slice(offset + source.length);
-          this.change = { node: surface.label, original, translated: value };
-          surface.label.data = value;
-          if (this.original) this.original.textContent = original.trim();
-        }
-      }
-    }
+
+    this.applyPromptTranslation();
+
     if (this.originalButton && this.original) {
       show(this.originalButton, !!this.change);
       if (this.displayMode === "bilingual" && this.change) {
@@ -327,17 +441,34 @@ export class DailyLocalizer {
         this.originalButton.setAttribute("aria-expanded", "false");
       }
     }
+
     if (this.displayMode !== "original") {
       this.verdict.localizeWithin(surface.card);
+      const root = surface.card.closest(".ds-root");
+      if (root && root !== surface.card) this.verdict.localizeWithin(root);
     } else {
       this.verdict.restoreAll();
     }
-    if (this.panel && this.panel.parentElement !== surface.prompt.parentElement) surface.prompt.after(this.panel);
+
+    this.ensurePanelMounted(surface);
+
+    const hasLocalTemplate = translateQuestion(source) !== null;
     this.questionTranslation.setSource(
-      !this.doc.hidden && !this.change && this.displayMode !== "original" ? source : null,
+      !this.doc.hidden && !hasLocalTemplate && this.displayMode !== "original" ? source : null,
     );
     this.renderQuestion();
     this.resolveDraft();
+  }
+
+  private ensurePanelMounted(surface: Surface): void {
+    if (!this.panel) return;
+    if (surface.dock) {
+      if (this.panel.parentElement !== this.doc.body) {
+        this.doc.body.append(this.panel);
+      }
+    } else if (this.panel.parentElement !== surface.prompt.parentElement) {
+      surface.prompt.after(this.panel);
+    }
   }
 
   private attach(surface: Surface, source: string): void {
@@ -347,47 +478,47 @@ export class DailyLocalizer {
     this.state.observeRound({
       sequence: ++this.sequence, sessionKey: "daily-dom", roundKey: String(++this.round), question: source,
     });
+    if (!surface.input || !surface.submit) return;
+    const input = surface.input;
+    const submit = surface.submit;
     this.listeners = new AbortController();
     const options = { signal: this.listeners.signal };
-    surface.input.addEventListener("compositionstart", () => {
+    input.addEventListener("compositionstart", () => {
       this.composing = true;
       this.trustedDraft = null;
       this.resolveDraft();
     }, options);
-    surface.input.addEventListener("compositionend", (event) => {
+    input.addEventListener("compositionend", (event) => {
       this.composing = false;
-      this.trustedDraft = event.isTrusted ? surface.input.value : null;
+      this.trustedDraft = event.isTrusted ? input.value : null;
       this.resolveDraft(true);
     }, options);
-    surface.input.addEventListener("input", (event) => {
+    input.addEventListener("input", (event) => {
       if (event instanceof InputEvent && event.isComposing) this.composing = true;
       const previous = this.trustedDraft;
-      // Page-generated events and programmatic prefill never authorize
-      // external transfer. Only actual, finished user input does.
-      this.trustedDraft = event.isTrusted && !this.composing ? surface.input.value : null;
-      if (previous !== this.trustedDraft && this.state.snapshot().draft === surface.input.value) {
+      this.trustedDraft = event.isTrusted && !this.composing ? input.value : null;
+      if (previous !== this.trustedDraft && this.state.snapshot().draft === input.value) {
         this.state.setDraft("", this.composing);
       }
       this.resolveDraft();
     }, options);
-    // Capture only an actual native button activation, before ordinary
-    // bubbling handlers. Never cancel, replay, delay or synthesize submit.
+
     this.doc.defaultView?.addEventListener("click", (event) => {
       if (!this.exactNativeHandoff || !event.isTrusted || event.defaultPrevented ||
           event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-          !event.composedPath().includes(surface.submit)) return;
+          !event.composedPath().includes(submit)) return;
       try {
         this.handoffExact(surface);
       } catch {
         this.failOpen();
       }
     }, { capture: true, signal: this.listeners.signal });
-    // Capture trusted Enter press inside the native input before form/React handlers.
+
     this.doc.defaultView?.addEventListener("keydown", (event) => {
       if (!this.exactNativeHandoff || !event.isTrusted || event.defaultPrevented ||
           event.key !== "Enter" || event.isComposing || event.keyCode === 229 ||
           event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-          event.target !== surface.input) return;
+          event.target !== input) return;
       try {
         this.handoffExact(surface);
       } catch {
@@ -398,10 +529,9 @@ export class DailyLocalizer {
   }
 
   private handoffExact(surface: Surface): void {
-    // Opt-in prototype: only a complete, already-ready dictionary result
-    // for the current trusted draft. Other native actions pass through.
     if (!this.enabled || this.faulted || this.doc.hidden || this.composing ||
-        this.active !== surface || this.machinePreview || this.doc.location.pathname !== "/" ||
+        this.active !== surface || !surface.input || !surface.submit ||
+        !isPlayableGameRoute(this.doc.location.pathname) ||
         surface.submit.disabled || surface.submit.getAttribute("aria-disabled") === "true" ||
         surface.input.disabled || surface.input.readOnly) return;
     const draft = surface.input.value;
@@ -409,13 +539,17 @@ export class DailyLocalizer {
     if (!ready || this.trustedDraft !== draft || this.state.snapshot().draft !== draft) return;
     const candidates = [...this.doc.querySelectorAll(CARD)];
     if (candidates.length > 8) return;
-    const current = findSurface(candidates);
+    const current = findSurface(this.doc, candidates);
     if (!current || !sameSurface(current, surface)) return;
     const raw = this.change?.node === current.label && this.change.translated === current.label.data
       ? this.change.original : current.label.data;
     if (raw.trim() !== this.source) return;
-    const local = resolveLocalAnswer(draft, this.category);
-    if (local.kind !== "ready" || local.equivalent !== ready) return;
+    if (!this.machinePreview) {
+      const local = resolveLocalAnswer(draft, this.category);
+      if (local.kind !== "ready" || local.equivalent !== ready) return;
+    } else if (!this.onlineEnabled && !this.bergamotEnabled) {
+      return;
+    }
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     if (!setter) return;
     setter.call(surface.input, ready);
@@ -425,9 +559,13 @@ export class DailyLocalizer {
   private createPanel(surface: Surface): void {
     const panel = this.doc.createElement("div");
     panel.setAttribute(OWN, "");
-    panel.style.cssText = "font:inherit;font-size:.8em;line-height:1.35;overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:.35em .6em";
+    const dockStyle = surface.dock
+      ? "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:2147483640;background:rgba(7,25,43,0.95);color:#f8fafc;border:1px solid rgba(56,189,248,0.6);border-radius:10px;padding:7px 12px;width:min(calc(100vw - 24px),540px);box-shadow:0 6px 24px rgba(0,0,0,0.45);"
+      : "";
+    panel.style.cssText = `${dockStyle}font:inherit;font-size:.82em;line-height:1.35;overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:.35em .6em`;
     const originalButton = this.doc.createElement("button");
     const preview = this.doc.createElement("button");
+    preview.setAttribute("data-kr2-preview", "");
     const nativeButton = this.doc.createElement("button");
     const questionButton = this.doc.createElement("button");
     for (const button of [originalButton, preview, nativeButton, questionButton]) {
@@ -470,11 +608,10 @@ export class DailyLocalizer {
       const previous = this.active;
       this.refresh();
       if (this.active !== previous || this.native.status === "ready" || this.native.status === "preparing") return;
-      // Direct invocation from this trusted click preserves activation.
       const task = this.native.prepare();
       this.resolveDraft();
       void task.then((ready) => {
-        if (this.enabled && this.doc.location.pathname === "/") this.resolveDraft(ready);
+        if (this.enabled && isPlayableGameRoute(this.doc.location.pathname)) this.resolveDraft(ready);
       });
     });
     originalButton.addEventListener("click", () => {
@@ -487,12 +624,10 @@ export class DailyLocalizer {
       const previous = this.active;
       const snapshot = this.state.snapshot();
       const expected = this.state.readyEquivalent();
-      // Revalidate the actual page, input identity, generation and draft
-      // before a user-requested write. Never submit the game ourselves.
       this.refresh();
       const current = this.active;
       const equivalent = this.state.readyEquivalent();
-      if (!current || previous !== current || this.composing ||
+      if (!current || !current.input || previous !== current || this.composing ||
           snapshot.generation !== this.state.snapshot().generation ||
           current.input.value !== snapshot.draft || !equivalent || equivalent !== expected ||
           current.input.disabled || current.input.readOnly) return;
@@ -507,10 +642,11 @@ export class DailyLocalizer {
     this.nativeButton = nativeButton;
     this.questionButton = questionButton;
     this.questionPreview = questionPreview;
-    surface.prompt.after(panel);
+    this.ensurePanelMounted(surface);
   }
 
   private insertIntoInput(surface: Surface, value: string): void {
+    if (!surface.input) return;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     if (!setter) return;
     setter.call(surface.input, value);
@@ -518,42 +654,23 @@ export class DailyLocalizer {
     if (surface.input.isConnected && !surface.input.disabled) surface.input.focus({ preventScroll: true });
   }
 
-  private resolveDraft(retryUnavailable = false): void {
-    if (!this.enabled || this.faulted) return;
-    try {
-      this.resolveDraftUnsafe(retryUnavailable);
-    } catch {
-      this.failOpen();
-    }
-  }
-
   private canRemote(draft: string): boolean {
-    return this.remoteEnabled && !this.doc.hidden && !this.composing &&
-      this.doc.location.pathname === "/" && this.active?.input.value === draft &&
-      this.trustedDraft === draft;
+    return this.remoteEnabled && !this.doc.hidden &&
+      isPlayableGameRoute(this.doc.location.pathname) && this.trustedDraft === draft;
   }
 
-  private resolveDraftUnsafe(retryUnavailable: boolean): void {
-    const surface = this.active;
-    if (!surface || !this.preview || !this.status) return;
-    const raw = this.change?.node === surface.label && this.change.translated === surface.label.data
-      ? this.change.original : surface.label.data;
-    if (raw.trim() !== this.source || !surface.input.isConnected) {
-      this.renderDraft(null, "", []);
-      this.schedule();
-      return;
-    }
-    if (!this.state.setDraft(surface.input.value, this.composing)) {
-      this.state.setDraft("", false);
-      this.renderDraft(null, "", []);
-      return;
-    }
-    if (this.composing || !/[\u0400-\u04ff]/u.test(surface.input.value)) {
-      this.renderDraft(null, "", []);
-      return;
-    }
-    const previous = this.state.snapshot().translation.kind;
-    if (previous === "idle" || (retryUnavailable && previous === "unavailable")) {
+  private canOnlineAnswer(draft: string): boolean {
+    return this.onlineEnabled && !this.doc.hidden &&
+      isPlayableGameRoute(this.doc.location.pathname) &&
+      (this.trustedDraft === draft || /[\u0400-\u04ff]/u.test(draft));
+  }
+
+  private resolveDraft(force = false): void {
+    if (!this.active || !this.active.input) return;
+    const draft = this.active.input.value;
+    if (force && !this.composing) this.state.setDraft("", false);
+    this.state.setDraft(draft, this.composing);
+    if (!this.composing && /[\u0400-\u04ff]/u.test(draft) && this.state.snapshot().translation.kind === "idle") {
       const ticket = this.state.startTranslation();
       if (ticket) {
         this.machinePreview = false;
@@ -564,9 +681,11 @@ export class DailyLocalizer {
           this.state.finishTranslation(ticket, { kind: "ambiguous", candidates });
         } else if (
           local.kind !== "unavailable" ||
-          (this.native.status !== "ready" && !this.bergamotEnabled && !this.canRemote(ticket.draft))
+          (this.native.status !== "ready" &&
+            !this.bergamotEnabled &&
+            !this.canOnlineAnswer(ticket.draft) &&
+            !this.canRemote(ticket.draft))
         ) {
-          // A generic model may not override a known entity or disambiguation.
           this.state.finishTranslation(ticket, local);
         } else {
           this.machinePreview = true;
@@ -574,16 +693,21 @@ export class DailyLocalizer {
           const bergamotCached = this.bergamotEnabled
             ? this.bergamot.cached("ru-en", ticket.draft, this.category)
             : null;
+          const onlineCached = this.canOnlineAnswer(ticket.draft)
+            ? this.online.cached("ru", "en", ticket.draft, this.category)
+            : null;
           const remoteCached = this.canRemote(ticket.draft) ? this.remote.cached(ticket.draft, this.source) : null;
-          if (nativeCached !== null || bergamotCached !== null || remoteCached !== null) {
+          if (nativeCached !== null || bergamotCached !== null || onlineCached !== null || remoteCached !== null) {
             this.machineProvider = nativeCached !== null
               ? "browser-native"
               : bergamotCached !== null
                 ? BERGAMOT_ID
-                : MYMEMORY_ID;
+                : onlineCached !== null
+                  ? (onlineCached.provider || ONLINE_MULTI_ID)
+                  : MYMEMORY_ID;
             this.state.finishTranslation(ticket, {
               kind: "ready",
-              equivalent: nativeCached ?? bergamotCached ?? remoteCached ?? "",
+              equivalent: nativeCached ?? bergamotCached ?? onlineCached?.text ?? remoteCached ?? "",
             });
           } else {
             this.scheduleMachine(ticket, this.source);
@@ -595,29 +719,30 @@ export class DailyLocalizer {
     const candidates = result.kind === "ambiguous" ? (result.candidates ?? []) : [];
     this.renderDraft(this.state.readyEquivalent(),
       result.kind === "ambiguous" ? "Неоднозначное название — уточните год" :
-      result.kind === "pending" ? "Машинный перевод…" :
-      result.kind === "unavailable" ? (this.machinePreview ? "Машинный перевод недоступен" : "Локальное соответствие не найдено") : "",
+      result.kind === "pending" ? "Перевод ответа…" :
+      result.kind === "unavailable" ? (this.machinePreview ? "Перевод недоступен" : "Локальное соответствие не найдено") : "",
       candidates);
   }
 
   private scheduleMachine(ticket: TranslationTicket, question: string): void {
-    // The local catalog and cache are synchronous. Only fresh inference
-    // receives a short coalescing delay; remote-only requests wait longer
-    // to avoid sending every partial word. Old drafts cancel before execution.
     const timer = setTimeout(() => {
       ticket.signal.removeEventListener("abort", cancel);
       if (ticket.signal.aborted) return;
-      const allowedRemote = this.canRemote(ticket.draft) ? new Set([MYMEMORY_ID]) : new Set<string>();
+      const allowedRemote = new Set<string>();
+      if (this.canOnlineAnswer(ticket.draft)) allowedRemote.add(ONLINE_MULTI_ID);
+      if (this.canRemote(ticket.draft)) allowedRemote.add(MYMEMORY_ID);
       void this.failover.translate({ text: ticket.draft, question }, ticket.signal, allowedRemote).then((result) => {
         if (this.state.finishTranslation(ticket, result === null
           ? { kind: "unavailable" } : { kind: "ready", equivalent: result.text })) {
-          this.machineProvider = result?.provider ?? "";
+          this.machineProvider = result?.provider === ONLINE_MULTI_ID
+            ? (this.lastOnlineProvider || ONLINE_MULTI_ID)
+            : (result?.provider ?? "");
           this.resolveDraft();
         }
       }, () => {
         if (this.state.finishTranslation(ticket, { kind: "unavailable" })) this.resolveDraft();
       });
-    }, this.native.status === "ready" || this.bergamotEnabled ? 120 : 350);
+    }, this.native.status === "ready" || this.bergamotEnabled ? 120 : 180);
     const cancel = () => clearTimeout(timer);
     ticket.signal.addEventListener("abort", cancel, { once: true });
   }
@@ -629,11 +754,9 @@ export class DailyLocalizer {
   ): void {
     if (!this.preview || !this.status || !this.panel) return;
     show(this.preview, equivalent !== null);
-    const machineLabel = this.machineProvider === MYMEMORY_ID
-      ? "MyMemory: "
-      : this.machineProvider === BERGAMOT_ID
-        ? "Bergamot: "
-        : "Машинный перевод: ";
+    const machineLabel = this.machineProvider
+      ? `${providerDisplayName(this.machineProvider)}: `
+      : "Машинный перевод: ";
     const label = equivalent === null ? "" : `${this.machinePreview ? machineLabel : "Использовать: "}${equivalent}`;
     if (this.preview.textContent !== label) this.preview.textContent = label;
     show(this.status, !!message);
@@ -659,7 +782,7 @@ export class DailyLocalizer {
             const snapshot = this.state.snapshot();
             this.refresh();
             const current = this.active;
-            if (!current || previous !== current ||
+            if (!current || !current.input || previous !== current ||
                 snapshot.generation !== this.state.snapshot().generation ||
                 current.input.value !== snapshot.draft ||
                 current.input.disabled || current.input.readOnly) return;
@@ -671,7 +794,7 @@ export class DailyLocalizer {
       show(this.candidatesBox, candidates.length > 0);
     }
     const nativeStatus = this.native.status;
-    const showSetup = nativeStatus !== "unsupported" && nativeStatus !== "ready";
+    const showSetup = !this.onlineEnabled && nativeStatus !== "unsupported" && nativeStatus !== "ready";
     if (this.nativeButton) {
       show(this.nativeButton, showSetup);
       this.nativeButton.disabled = nativeStatus === "preparing";
@@ -685,18 +808,16 @@ export class DailyLocalizer {
   private renderQuestion(): void {
     if (!this.questionButton || !this.questionPreview) return;
     const result = this.questionTranslation.snapshot();
-    const eligible = !!result.source && !!this.active && this.active.label.data.trim() === result.source &&
-      !this.change && this.enabled && !this.doc.hidden && this.doc.location.pathname === "/";
-    const supported = eligible && result.model !== "unsupported";
-    const showButton = supported && (result.model !== "ready" || result.outcome === "unavailable");
+    const eligible = !!result.source && !!this.active &&
+      !this.change && this.enabled && !this.doc.hidden && isPlayableGameRoute(this.doc.location.pathname);
+    const nativeSupported = eligible && !this.onlineEnabled && !this.bergamotEnabled && result.model !== "unsupported";
+    const showButton = nativeSupported && (result.model !== "ready" || result.outcome === "unavailable");
     show(this.questionButton, showButton);
     this.questionButton.disabled = result.model === "preparing";
     const buttonText = result.model === "preparing" ? "Подготовка перевода вопроса…" :
       result.model === "failed" || result.outcome === "unavailable" ? "Повторить перевод вопроса" : "Подготовить перевод вопросов";
     if (this.questionButton.textContent !== buttonText) this.questionButton.textContent = buttonText;
-    const text = supported && result.outcome === "ready" && result.text
-      ? `Машинный перевод вопроса: ${result.text}`
-      : supported && result.outcome === "pending" ? "Перевод вопроса…" : "";
+    const text = eligible && result.outcome === "pending" ? "Перевод вопроса…" : "";
     show(this.questionPreview, !!text);
     if (this.questionPreview.textContent !== text) this.questionPreview.textContent = text;
     this.renderPanelVisibility();
@@ -751,6 +872,7 @@ export class DailyLocalizer {
     this.questionTranslation.reset();
     this.native.reset();
     this.bergamot.reset();
+    this.online.reset();
     this.remote.reset();
     this.failover.reset();
   }

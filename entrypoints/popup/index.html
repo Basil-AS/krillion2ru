@@ -11,9 +11,21 @@
       <section class="card" aria-label="Основные настройки">
         <label class="toggle"><input id="enabled" type="checkbox" disabled> Русский интерфейс</label>
         <label class="toggle"><input id="experimental-daily" type="checkbox" disabled> Экспериментальный перевод Daily Dive</label>
-        <p>Также поддерживает Unlimited, Archive и Packs.</p>
-        <label class="toggle"><input id="party-enabled" type="checkbox" disabled> Puffer Party (только чтение)</label>
-        <label class="toggle"><input id="review-enabled" type="checkbox" disabled> Разбор завершённых раундов и экспорт</label>
+        <p>Переводит вопросы и ответы в Daily, Unlimited, Archive, Packs и Puffer Party.</p>
+        <label class="toggle"><input id="auto-translate-online" type="checkbox" disabled> Онлайн-перевод новых вопросов и ответов</label>
+        <label class="field">
+          <span>Переводчик</span>
+          <select id="provider-select" disabled>
+            <option value="auto">Авто (Google → MyMemory + ключи)</option>
+            <option value="google">Google Translate (без ключа)</option>
+            <option value="yandex">Yandex Translate (API-ключ)</option>
+            <option value="deepl">DeepL (API-ключ)</option>
+            <option value="mymemory">MyMemory (без ключа)</option>
+            <option value="libretranslate">LibreTranslate / свой сервер</option>
+            <option value="bergamot">Bergamot WASM (офлайн)</option>
+            <option value="native">Встроенный переводчик браузера</option>
+          </select>
+        </label>
         <label class="field">
           <span>Режим отображения вопросов</span>
           <select id="display-mode" disabled>
@@ -22,9 +34,11 @@
             <option value="original">Только оригинал (EN)</option>
           </select>
         </label>
+        <label class="toggle"><input id="party-enabled" type="checkbox" disabled> Лобби Puffer Party</label>
+        <label class="toggle"><input id="review-enabled" type="checkbox" disabled> Разбор завершённых раундов и экспорт</label>
       </section>
       <div class="row">
-        <button id="open-options" class="primary" type="button">Переводчики, Bergamot и настройки</button>
+        <button id="open-options" class="primary" type="button">API-ключи (Yandex / DeepL), Bergamot и настройки</button>
       </div>
       <div class="status-bar">
         <p id="status" role="status">Загрузка настроек…</p>

@@ -108,7 +108,10 @@ input[type="checkbox"] {
 
 select,
 button,
-input[type="file"] {
+input[type="file"],
+input[type="text"],
+input[type="password"],
+input[type="url"] {
   font: inherit;
   color: var(--text);
   background: var(--surface);

@@ -22,14 +22,16 @@ test("local Daily is opt-in, preserves restrictions and never submits implicitly
     const input = page.locator(".ds-input");
     const nativeSubmit = page.locator(".ds-dive-btn");
     const panel = page.locator("[data-kr2-daily]");
-    await expect(prompt).toHaveText("Name a movie starring a woman (2,000+ IMDb votes)");
-    await expect(panel).toHaveCount(0);
+    await expect(prompt).toHaveText("Назовите фильм с женщиной в главной роли (не менее 2,000 голосов на IMDb)");
 
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
     const popup = await context.newPage();
     await popup.goto(`chrome-extension://${new URL(worker.url()).host}/popup.html`);
     const experimental = popup.getByRole("checkbox", { name: "Экспериментальный перевод Daily Dive" });
-    await expect(experimental).not.toBeChecked();
+    await expect(experimental).toBeChecked();
+    await experimental.uncheck();
+    await expect(prompt).toHaveText("Name a movie starring a woman (2,000+ IMDb votes)");
+    await expect(panel).toHaveCount(0);
     await experimental.check();
     await expect(prompt).toHaveText("Назовите фильм с женщиной в главной роли (не менее 2,000 голосов на IMDb)");
     await panel.getByRole("button", { name: "Оригинал" }).click();
