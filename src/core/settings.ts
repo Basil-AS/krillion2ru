@@ -2,6 +2,16 @@ export const SETTINGS_KEY = "krillion2ru.settings.v1";
 
 export type DisplayMode = "ru" | "bilingual" | "original";
 
+export type TranslationProviderId =
+  | "auto"
+  | "google"
+  | "mymemory"
+  | "yandex"
+  | "deepl"
+  | "libretranslate"
+  | "bergamot"
+  | "native";
+
 export type Settings = Readonly<{
   schemaVersion: 1;
   enabled: boolean;
@@ -12,22 +22,61 @@ export type Settings = Readonly<{
   bergamotEnabled: boolean;
   remoteMyMemory: boolean;
   exactNativeHandoff: boolean;
+  autoTranslateOnline: boolean;
+  provider: TranslationProviderId;
+  yandexApiKey: string;
+  yandexFolderId: string;
+  deeplApiKey: string;
+  libreUrl: string;
+  libreApiKey: string;
 }>;
+
+export const DEFAULT_LIBRE_URL = "https://libretranslate.com/translate";
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
   schemaVersion: 1,
   enabled: true,
   displayMode: "ru",
-  experimentalDaily: false,
-  partyEnabled: false,
+  experimentalDaily: true,
+  partyEnabled: true,
   reviewEnabled: true,
   bergamotEnabled: false,
   remoteMyMemory: false,
-  exactNativeHandoff: false,
+  exactNativeHandoff: true,
+  autoTranslateOnline: true,
+  provider: "auto",
+  yandexApiKey: "",
+  yandexFolderId: "",
+  deeplApiKey: "",
+  libreUrl: DEFAULT_LIBRE_URL,
+  libreApiKey: "",
 });
+
+const VALID_PROVIDERS = new Set<TranslationProviderId>([
+  "auto",
+  "google",
+  "mymemory",
+  "yandex",
+  "deepl",
+  "libretranslate",
+  "bergamot",
+  "native",
+]);
 
 function readDisplayMode(value: unknown): DisplayMode {
   return value === "bilingual" || value === "original" || value === "ru" ? value : "ru";
+}
+
+function readProvider(value: unknown): TranslationProviderId {
+  return typeof value === "string" && VALID_PROVIDERS.has(value as TranslationProviderId)
+    ? (value as TranslationProviderId)
+    : "auto";
+}
+
+function readShortString(value: unknown, fallback = "", max = 256): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  return trimmed.length <= max ? trimmed : trimmed.slice(0, max);
 }
 
 export function readSettings(value: unknown): Settings {
@@ -46,11 +95,18 @@ export function readSettings(value: unknown): Settings {
     schemaVersion: 1,
     enabled: value.enabled,
     displayMode: readDisplayMode(record.displayMode),
-    experimentalDaily: record.experimentalDaily === true,
-    partyEnabled: record.partyEnabled === true,
-    reviewEnabled: record.reviewEnabled !== false,
+    experimentalDaily: typeof record.experimentalDaily === "boolean" ? record.experimentalDaily : DEFAULT_SETTINGS.experimentalDaily,
+    partyEnabled: typeof record.partyEnabled === "boolean" ? record.partyEnabled : DEFAULT_SETTINGS.partyEnabled,
+    reviewEnabled: typeof record.reviewEnabled === "boolean" ? record.reviewEnabled : DEFAULT_SETTINGS.reviewEnabled,
     bergamotEnabled: record.bergamotEnabled === true,
     remoteMyMemory: record.remoteMyMemory === true,
-    exactNativeHandoff: record.exactNativeHandoff === true,
+    exactNativeHandoff: typeof record.exactNativeHandoff === "boolean" ? record.exactNativeHandoff : DEFAULT_SETTINGS.exactNativeHandoff,
+    autoTranslateOnline: typeof record.autoTranslateOnline === "boolean" ? record.autoTranslateOnline : DEFAULT_SETTINGS.autoTranslateOnline,
+    provider: readProvider(record.provider),
+    yandexApiKey: readShortString(record.yandexApiKey),
+    yandexFolderId: readShortString(record.yandexFolderId, "", 128),
+    deeplApiKey: readShortString(record.deeplApiKey),
+    libreUrl: readShortString(record.libreUrl, DEFAULT_LIBRE_URL, 256) || DEFAULT_LIBRE_URL,
+    libreApiKey: readShortString(record.libreApiKey),
   };
 }

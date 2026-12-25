@@ -1,40 +1,60 @@
-// Read-only, reversible localization adapter for Puffer Party (/party*).
-// Localizes lobby chrome, HUD statuses, and known question templates inside .pf-root.
-// Strictly excludes player names (.pf-name), chat (.pf-chat-list), inputs, and timers.
-// Zero network/remote translation calls.
+// Read-only, reversible localization adapter for Puffer Party (/party*) lobby and HUD.
+// Localizes lobby chrome, statuses, and known question templates inside .pf-root.
+// Strictly excludes player names (.pf-name, .pf-room .h), room codes (.pf-room .c), chat (.pf-chat-list), inputs, and timers.
+// Active gameplay prompt & answer translation in Party rounds is handled by DailyLocalizer.
 
 import { translateQuestion } from "../../i18n/questions";
 import { classifyKrillionRoute } from "./registry";
 
 const PARTY_ROOT = ".pf-root";
-const PARTY_EXCLUDED = ".pf-name, .pf-chat-list, .pf-timer, input, textarea, [contenteditable], [data-kr2-daily], [data-kr2-review]";
+const PARTY_EXCLUDED =
+  ".pf-name, .pf-chat-list, .pf-timer, .ds-time-digits, .pf-room .c, .pf-room .h, .ds-card .prompt, input, textarea, [contenteditable], [data-kr2-daily], [data-kr2-review]";
 
 const PARTY_LABELS = new Map<string, string>([
-  ["Puffer Party", "Вечеринка Puffer"],
-  ["Create Room", "Создать комнату"],
-  ["Join Room", "Войти в комнату"],
-  ["Join", "Войти"],
-  ["Leave Room", "Покинуть комнату"],
-  ["Ready", "Готов"],
-  ["Not Ready", "Не готов"],
-  ["Waiting for host", "Ожидание ведущего"],
-  ["Waiting for players", "Ожидание игроков"],
-  ["Start Game", "Начать игру"],
-  ["Next Round", "Следующий раунд"],
-  ["Play Again", "Сыграть снова"],
-  ["Lobby", "Лобби"],
-  ["Players", "Игроки"],
-  ["Room Code", "Код комнаты"],
-  ["Copy Code", "Скопировать код"],
-  ["Copied", "Скопировано"],
-  ["Host", "Ведущий"],
-  ["Round Over", "Раунд завершён"],
-  ["Game Over", "Игра окончена"],
-  ["Leaderboard", "Таблица лидеров"],
-  ["Standings", "Итоги"],
-  ["Scores", "Счёт"],
-  ["Spectating", "Режим зрителя"],
-  ["Get Ready", "Приготовьтесь"],
+  ["puffer party", "Вечеринка Puffer"],
+  ["who's playing", "Кто играет"],
+  ["how to play", "Как играть"],
+  ["your name", "Ваше имя"],
+  ["play now", "Играть сейчас"],
+  ["rated", "Рейтинговая"],
+  ["▶ rated ◀", "▶ РЕЙТИНГОВАЯ ◀"],
+  ["quick play", "Быстрая игра"],
+  ["near your rating · it moves", "рядом с вашим рейтингом"],
+  ["unrated · just for fun", "без рейтинга · ради удовольствия"],
+  ["host", "Ведущий"],
+  ["▼ host a room ▼", "▼ СОЗДАТЬ КОМНАТУ ▼"],
+  ["host a room", "Создать комнату"],
+  ["public · listed", "Публичная · в списке"],
+  ["private · code only", "Приватная · только по коду"],
+  ["anyone can join from the list", "любой может войти из списка"],
+  ["join by code", "Войти по коду"],
+  ["public rooms", "Открытые комнаты"],
+  ["load more", "Показать ещё"],
+  ["create room", "Создать комнату"],
+  ["join room", "Войти в комнату"],
+  ["join", "Войти"],
+  ["join ▸", "Войти ▸"],
+  ["full", "Заполнена"],
+  ["leave room", "Покинуть комнату"],
+  ["ready", "Готов"],
+  ["not ready", "Не готов"],
+  ["waiting for host", "Ожидание ведущего"],
+  ["waiting for players", "Ожидание игроков"],
+  ["start game", "Начать игру"],
+  ["next round", "Следующий раунд"],
+  ["play again", "Сыграть снова"],
+  ["lobby", "Лобби"],
+  ["players", "Игроки"],
+  ["room code", "Код комнаты"],
+  ["copy code", "Скопировать код"],
+  ["copied", "Скопировано"],
+  ["round over", "Раунд завершён"],
+  ["game over", "Игра окончена"],
+  ["leaderboard", "Таблица лидеров"],
+  ["standings", "Итоги"],
+  ["scores", "Счёт"],
+  ["spectating", "Режим зрителя"],
+  ["get ready", "Приготовьтесь"],
 ]);
 
 type TextChange = Readonly<{ original: string; translated: string }>;
@@ -43,10 +63,21 @@ export function translatePartyText(source: string): string {
   if (typeof source !== "string" || source.length > 512) return source;
   const trimmed = source.trim();
   if (!trimmed) return source;
-  const exact = PARTY_LABELS.get(trimmed);
+  const lower = trimmed.toLowerCase();
+  const exact = PARTY_LABELS.get(lower);
   if (exact) {
     const start = source.indexOf(trimmed);
     return source.slice(0, start) + exact + source.slice(start + trimmed.length);
+  }
+  const showingMatch = /^showing\s+(\d+)$/i.exec(trimmed);
+  if (showingMatch?.[1]) {
+    const start = source.indexOf(trimmed);
+    return `${source.slice(0, start)}Показано: ${showingMatch[1]}${source.slice(start + trimmed.length)}`;
+  }
+  const sizeMatch = /^(\d+)\s+to\s+(\d+)\s+players$/i.exec(trimmed);
+  if (sizeMatch?.[1] && sizeMatch[2]) {
+    const start = source.indexOf(trimmed);
+    return `${source.slice(0, start)}от ${sizeMatch[1]} до ${sizeMatch[2]} игроков${source.slice(start + trimmed.length)}`;
   }
   const roundMatch = /^Round\s+(\d+)(?:\s+of\s+(\d+))?$/i.exec(trimmed);
   if (roundMatch?.[1]) {

@@ -1,8 +1,8 @@
 import { translateNavigationAriaLabel, translateNavigationLabel } from "../../i18n/navigation";
 
-const ROOT = 'nav, [role="navigation"]';
-const CONTROL = 'a[href], button, [role="link"], [role="button"]';
-const EXCLUDED = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [aria-live], [hidden], [aria-hidden="true"], script, style, svg';
+const ROOT = 'nav, [role="navigation"], #site-menu, .ds-intro-inner, .ds-hud, .ds-dock, .ds-card';
+const CONTROL = 'a[href], button, [role="link"], [role="button"], .ds-hud .label, .ds-prompt-count, .ds-card .rnd, .ds-card .hint, .ds-tagline, #site-menu h2, #site-menu p';
+const EXCLUDED = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [aria-live], [hidden], [aria-hidden="true"], script, style, svg, .prompt, [data-kr2-daily], [data-kr2-review]';
 
 type Change = Readonly<{
   root: Element;

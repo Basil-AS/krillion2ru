@@ -20,6 +20,11 @@ export function isSinglePlayerGameRoute(pathname: string): boolean {
   return mode === "daily" || mode === "unlimited" || mode === "archive" || mode === "packs";
 }
 
+export function isPlayableGameRoute(pathname: string): boolean {
+  const mode = classifyKrillionRoute(pathname);
+  return mode !== "other";
+}
+
 export function routeSessionKey(location: Pick<Location, "pathname" | "search">): string {
   return `${location.pathname}${location.search}`;
 }

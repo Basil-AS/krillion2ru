@@ -1,5 +1,12 @@
 import { browser } from "wxt/browser";
-import { type DisplayMode, readSettings, SETTINGS_KEY, type Settings } from "../core/settings";
+import {
+  DEFAULT_LIBRE_URL,
+  type DisplayMode,
+  readSettings,
+  SETTINGS_KEY,
+  type Settings,
+  type TranslationProviderId,
+} from "../core/settings";
 import { diagnostics } from "../diagnostics/redacted";
 import type { BergamotPair, BergamotPairSummary } from "../storage/idb";
 import {
@@ -20,6 +27,13 @@ type SettingsPatch = Partial<
     | "partyEnabled"
     | "reviewEnabled"
     | "bergamotEnabled"
+    | "autoTranslateOnline"
+    | "provider"
+    | "yandexApiKey"
+    | "yandexFolderId"
+    | "deeplApiKey"
+    | "libreUrl"
+    | "libreApiKey"
   >
 >;
 
@@ -42,6 +56,14 @@ export async function mountSettings(): Promise<void> {
   const party = document.querySelector<HTMLInputElement>("#party-enabled");
   const review = document.querySelector<HTMLInputElement>("#review-enabled");
   const displayMode = document.querySelector<HTMLSelectElement>("#display-mode");
+  const autoOnline = document.querySelector<HTMLInputElement>("#auto-translate-online");
+  const providerSelect = document.querySelector<HTMLSelectElement>("#provider-select");
+  const yandexKeyInput = document.querySelector<HTMLInputElement>("#yandex-api-key");
+  const yandexFolderInput = document.querySelector<HTMLInputElement>("#yandex-folder-id");
+  const deeplKeyInput = document.querySelector<HTMLInputElement>("#deepl-api-key");
+  const libreUrlInput = document.querySelector<HTMLInputElement>("#libre-url");
+  const libreKeyInput = document.querySelector<HTMLInputElement>("#libre-api-key");
+  const saveKeysBtn = document.querySelector<HTMLButtonElement>("#save-provider-keys");
   const bergamotToggle = document.querySelector<HTMLInputElement>("#bergamot-enabled");
   const status = document.querySelector<HTMLElement>("#status");
   const remote = document.querySelector<HTMLInputElement>("#remote-mymemory");
@@ -76,6 +98,19 @@ export async function mountSettings(): Promise<void> {
       displayMode.value = settings.displayMode;
       displayMode.disabled = busy || !available || !settings.enabled;
     }
+    if (autoOnline) {
+      autoOnline.checked = settings.autoTranslateOnline;
+      autoOnline.disabled = busy || !available || !settings.enabled || !settings.experimentalDaily;
+    }
+    if (providerSelect) {
+      providerSelect.value = settings.provider;
+      providerSelect.disabled = busy || !available || !settings.enabled;
+    }
+    if (yandexKeyInput && document.activeElement !== yandexKeyInput) yandexKeyInput.value = settings.yandexApiKey;
+    if (yandexFolderInput && document.activeElement !== yandexFolderInput) yandexFolderInput.value = settings.yandexFolderId;
+    if (deeplKeyInput && document.activeElement !== deeplKeyInput) deeplKeyInput.value = settings.deeplApiKey;
+    if (libreUrlInput && document.activeElement !== libreUrlInput) libreUrlInput.value = settings.libreUrl;
+    if (libreKeyInput && document.activeElement !== libreKeyInput) libreKeyInput.value = settings.libreApiKey;
     if (bergamotToggle) {
       bergamotToggle.checked = settings.bergamotEnabled;
       bergamotToggle.disabled = busy || !available || !settings.enabled;
@@ -161,6 +196,10 @@ export async function mountSettings(): Promise<void> {
   daily.addEventListener("change", () => { void save({ experimentalDaily: daily.checked }); });
   party?.addEventListener("change", () => { void save({ partyEnabled: party.checked }); });
   review?.addEventListener("change", () => { void save({ reviewEnabled: review.checked }); });
+  autoOnline?.addEventListener("change", () => { void save({ autoTranslateOnline: autoOnline.checked }); });
+  providerSelect?.addEventListener("change", () => {
+    void save({ provider: providerSelect.value as TranslationProviderId });
+  });
   bergamotToggle?.addEventListener("change", () => { void save({ bergamotEnabled: bergamotToggle.checked }); });
   displayMode?.addEventListener("change", () => {
     const val = displayMode.value as DisplayMode;
@@ -169,6 +208,27 @@ export async function mountSettings(): Promise<void> {
     }
   });
   handoff?.addEventListener("change", () => { void save({ exactNativeHandoff: handoff.checked }); });
+
+  saveKeysBtn?.addEventListener("click", () => {
+    const yandexApiKey = yandexKeyInput?.value.trim() ?? "";
+    const yandexFolderId = yandexFolderInput?.value.trim() ?? "";
+    const deeplApiKey = deeplKeyInput?.value.trim() ?? "";
+    const libreUrl = libreUrlInput?.value.trim() || DEFAULT_LIBRE_URL;
+    const libreApiKey = libreKeyInput?.value.trim() ?? "";
+
+    const origins: string[] = [];
+    if (yandexApiKey) origins.push("https://translate.api.cloud.yandex.net/*");
+    if (deeplApiKey) {
+      origins.push(deeplApiKey.endsWith(":fx") ? "https://api-free.deepl.com/*" : "https://api.deepl.com/*");
+    }
+    if (libreUrl.startsWith("https://libretranslate.com")) {
+      origins.push("https://libretranslate.com/*");
+    }
+    if (origins.length > 0) {
+      void browser.permissions.request({ origins }).catch(() => false);
+    }
+    void save({ yandexApiKey, yandexFolderId, deeplApiKey, libreUrl, libreApiKey });
+  });
 
   remote?.addEventListener("change", () => {
     if (busy || !available || !settings.enabled || !settings.experimentalDaily) {
@@ -246,7 +306,6 @@ export async function mountSettings(): Promise<void> {
     const dlBtn = document.querySelector<HTMLButtonElement>(`#bergamot-download-${pair}`);
     const delBtn = document.querySelector<HTMLButtonElement>(`#bergamot-delete-${pair}`);
     dlBtn?.addEventListener("click", () => {
-      // Request optional host permission directly from user gesture before awaiting.
       const perm = bergamotDownloadPermissions();
       void browser.permissions.request(perm).then(async (granted) => {
         if (!granted) {
@@ -340,6 +399,13 @@ export async function mountSettings(): Promise<void> {
       partyEnabled: defaults.partyEnabled,
       reviewEnabled: defaults.reviewEnabled,
       bergamotEnabled: defaults.bergamotEnabled,
+      autoTranslateOnline: defaults.autoTranslateOnline,
+      provider: defaults.provider,
+      yandexApiKey: defaults.yandexApiKey,
+      yandexFolderId: defaults.yandexFolderId,
+      deeplApiKey: defaults.deeplApiKey,
+      libreUrl: defaults.libreUrl,
+      libreApiKey: defaults.libreApiKey,
     });
   });
 
