@@ -47,8 +47,8 @@ describe("settings validation", () => {
   });
 
   it("validates displayMode and provider strictly", () => {
-    expect(readSettings({ schemaVersion: 1, enabled: true, displayMode: "bilingual" }).displayMode).toBe("bilingual");
-    expect(readSettings({ schemaVersion: 1, enabled: true, displayMode: "invalid" }).displayMode).toBe("ru");
+    expect(readSettings({ schemaVersion: 1, enabled: true, displayMode: "ru" }).displayMode).toBe("ru");
+    expect(readSettings({ schemaVersion: 1, enabled: true, displayMode: "invalid" }).displayMode).toBe("bilingual");
     expect(readSettings({ schemaVersion: 1, enabled: true, provider: "deepl" }).provider).toBe("deepl");
     expect(readSettings({ schemaVersion: 1, enabled: true, provider: "unknown" }).provider).toBe("auto");
     expect(readSettings({ schemaVersion: 1, enabled: true, libreUrl: "" }).libreUrl).toBe(DEFAULT_LIBRE_URL);

@@ -5,46 +5,54 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Krillion2RU</title>
   </head>
-  <body>
+  <body class="popup">
     <main>
-      <h1>Krillion2RU</h1>
+      <header class="popup-header">
+        <h1>Krillion2RU</h1>
+        <span id="provider-health-badge" class="badge" data-state="ok" aria-live="polite">Проверка…</span>
+      </header>
       <section class="card" aria-label="Основные настройки">
-        <label class="toggle"><input id="enabled" type="checkbox" disabled> Русский интерфейс</label>
-        <label class="toggle"><input id="experimental-daily" type="checkbox" disabled> Экспериментальный перевод Daily Dive</label>
-        <p>Переводит вопросы и ответы в Daily, Unlimited, Archive, Packs и Puffer Party.</p>
-        <label class="toggle"><input id="auto-translate-online" type="checkbox" disabled> Онлайн-перевод новых вопросов и ответов</label>
+        <div class="popup-grid">
+          <label class="toggle"><input id="enabled" type="checkbox" aria-label="Русский интерфейс" disabled> Интерфейс</label>
+          <label class="toggle"><input id="experimental-daily" type="checkbox" aria-label="Экспериментальный перевод Daily Dive" disabled> Вопросы/ответы</label>
+          <label class="toggle"><input id="auto-translate-online" type="checkbox" disabled> Онлайн-перевод</label>
+          <label class="toggle"><input id="party-enabled" type="checkbox" disabled> Puffer Party</label>
+        </div>
+        <label class="toggle"><input id="review-enabled" type="checkbox" disabled> Разбор завершённых раундов</label>
         <label class="field">
           <span>Переводчик</span>
           <select id="provider-select" disabled>
-            <option value="auto">Авто (Google → MyMemory + ключи)</option>
+            <option value="auto">Авто (Google — быстрый + ключи)</option>
             <option value="google">Google Translate (без ключа)</option>
             <option value="yandex">Yandex Translate (API-ключ)</option>
             <option value="deepl">DeepL (API-ключ)</option>
             <option value="mymemory">MyMemory (без ключа)</option>
-            <option value="libretranslate">LibreTranslate / свой сервер</option>
+            <option value="libretranslate">LibreTranslate / свой URL</option>
             <option value="bergamot">Bergamot WASM (офлайн)</option>
             <option value="native">Встроенный переводчик браузера</option>
           </select>
         </label>
+        <div id="popup-bergamot-box" class="popup-offline-box" hidden>
+          <span id="popup-bergamot-status">Офлайн-модели: проверка…</span>
+          <button id="popup-bergamot-download" type="button">Скачать офлайн-модели (RU↔EN)</button>
+        </div>
         <label class="field">
-          <span>Режим отображения вопросов</span>
+          <span>Отображение вопросов</span>
           <select id="display-mode" disabled>
-            <option value="ru">Русский (оригинал по кнопке)</option>
-            <option value="bilingual">Двуязычный (RU + EN)</option>
+            <option value="bilingual">Русский + мелкий оригинал (EN)</option>
+            <option value="ru">Только русский</option>
             <option value="original">Только оригинал (EN)</option>
           </select>
         </label>
-        <label class="toggle"><input id="party-enabled" type="checkbox" disabled> Лобби Puffer Party</label>
-        <label class="toggle"><input id="review-enabled" type="checkbox" disabled> Разбор завершённых раундов и экспорт</label>
       </section>
-      <div class="row">
-        <button id="open-options" class="primary" type="button">API-ключи (Yandex / DeepL), Bergamot и настройки</button>
+      <div class="row popup-actions">
+        <button id="check-status-btn" type="button">Проверить</button>
+        <button id="open-options" class="primary" type="button">Ключи и настройки</button>
       </div>
       <div class="status-bar">
-        <p id="status" role="status">Загрузка настроек…</p>
+        <p id="status" role="status">Загрузка…</p>
         <p id="health" aria-live="polite"></p>
       </div>
-      <small>Независимое локальное расширение для krillion.io</small>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

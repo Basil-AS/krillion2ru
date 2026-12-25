@@ -91,3 +91,12 @@ This is a development candidate, not an announced or store-published release. Re
 - Add multi-provider online translation engine (`src/translation/providers.ts`, `src/translation/online-client.ts`, `entrypoints/background.ts`) supporting Google Translate (no key), MyMemory (no key), Yandex Cloud Translate (API key + optional folderId), DeepL Free/Pro (API key), and LibreTranslate / Custom URL alongside Chrome Native Translator and Offline Bergamot WASM v0.6.0, with automatic failover, numeric-token preservation on EN→RU, and L2 IndexedDB caching.
 - Add provider selector and collapsible API key configuration in Popup and Options UI (`entrypoints/popup/index.html`, `entrypoints/options/index.html`, `src/ui/settings.ts`).
 - Add unit tests (`tests/unit/providers.test.ts`) and split-layout E2E tests (`tests/e2e/live-layout.spec.ts`), plus live Chromium verification on `https://krillion.io/` with zero `pageerror` exceptions.
+
+### Zero-overlap UI, inline original prompt, Latin wordplay protection & compact popup (0.9.0-beta.3)
+
+- Eliminate dock overlap on live `https://krillion.io/`: dynamically position `[data-kr2-daily]` above `form.ds-dock` using `getBoundingClientRect()` + `ResizeObserver`/resize/scroll, and keep the overlay hidden until the player enters a Russian draft.
+- Default `displayMode` to `"bilingual"` and render a subtle, compact inline English original line (`[data-kr2-prompt-orig]`) directly beneath the translated prompt for constant context.
+- Preserve Latin letters and English suffixes (`-ing`, `-ed`, `starting with Q`, `without the letter E`, etc.) untouched in both local wordplay templates (`src/i18n/questions.ts`) and EN→RU online translation (`protectLatinPatterns` / `restoreLatinPatterns` in `src/translation/providers.ts`).
+- Reduce draft debounce to 70–100 ms and online provider timeout to 2.5 s for faster live responsiveness.
+- Redesign Popup (`entrypoints/popup/index.html`, `src/ui/settings.css`) into a compact `300px` layout with a live provider status badge, one-click offline Bergamot RU↔EN download button directly in Popup, and real-time `provider-health-check` diagnostics across all providers (`entrypoints/background.ts`, `src/ui/settings.ts`).
+

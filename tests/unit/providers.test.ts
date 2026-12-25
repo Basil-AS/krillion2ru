@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, type Settings } from "../../src/core/settings";
+import { translateQuestion } from "../../src/i18n/questions";
 import { createMemoryBackend } from "../../src/storage/idb";
 import {
   OnlineTranslationBroker,
+  protectLatinPatterns,
+  restoreLatinPatterns,
   translateWithDeepL,
   translateWithGoogle,
   translateWithLibreTranslate,
@@ -96,5 +99,45 @@ describe("multi-provider translation adapters (Google, Yandex, DeepL, MyMemory, 
     );
     expect(second).toEqual({ text: "Kraken", provider: "mymemory", cached: true });
     expect(calls).toBe(2);
+  });
+
+  it("preserves Latin letters and suffixes (-ing, Q, Z) in local templates and EN->RU online translation", async () => {
+    expect(translateQuestion("Name a word ending in -ing")?.text).toBe(
+      "Назовите английское слово, оканчивающееся на «-ing»",
+    );
+    expect(translateQuestion("Name a word starting with Q")?.text).toBe(
+      "Назовите английское слово, начинающееся на «Q»",
+    );
+    expect(translateQuestion("Name a word without the letter E")?.text).toBe(
+      "Назовите английское слово без буквы «E»",
+    );
+
+    const p1 = protectLatinPatterns("Name a verb ending in -ing");
+    expect(p1.tokens).toEqual(["-ing"]);
+    expect(restoreLatinPatterns(`Назовите глагол, оканчивающийся на ${p1.masked.match(/99000/)?.[0]}`, p1.tokens)).toBe(
+      "Назовите глагол, оканчивающийся на «-ing»",
+    );
+
+    const backend = createMemoryBackend();
+    const fetchImpl = (async (url: string | URL | Request) => {
+      const q = new URL(String(url)).searchParams.get("q") ?? "";
+      expect(q).toContain("99000");
+      expect(q).not.toContain("-ing");
+      return new Response(
+        JSON.stringify([[["Назовите глагол, оканчивающийся на 99000", q]]]),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    const broker = new OnlineTranslationBroker(
+      async () => ({ ...DEFAULT_SETTINGS, provider: "google", autoTranslateOnline: true }),
+      fetchImpl,
+      backend,
+    );
+    const res = await broker.translate(
+      { text: "Name a verb ending in -ing", sourceLang: "en", targetLang: "ru", contextCategory: "general" },
+      signal(),
+    );
+    expect(res.text).toBe("Назовите глагол, оканчивающийся на «-ing»");
   });
 });

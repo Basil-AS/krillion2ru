@@ -4,7 +4,11 @@ import { clearTranslationCache, deleteBergamotPair, listInstalledBergamotPairs }
 import { BERGAMOT_PORT, BergamotBroker } from "../src/translation/bergamot-broker";
 import { LocalBergamotEngine } from "../src/translation/bergamot-engine";
 import { MYMEMORY_PORT, myMemoryPermissions } from "../src/translation/mymemory";
-import { ONLINE_TRANSLATE_PORT, OnlineTranslationBroker } from "../src/translation/providers";
+import {
+  ONLINE_TRANSLATE_PORT,
+  OnlineTranslationBroker,
+  providerDisplayName,
+} from "../src/translation/providers";
 import { isDailySender, MyMemoryBroker } from "../src/translation/remote-broker";
 
 export default defineBackground(() => {
@@ -159,6 +163,79 @@ export default defineBackground(() => {
     }
     if (type === "cache-clear") {
       return clearTranslationCache().then(() => ({ ok: true }), () => ({ ok: false }));
+    }
+    if (type === "provider-health-check") {
+      const probeNetwork = Boolean((message as { probeNetwork?: unknown }).probeNetwork);
+      return (async () => {
+        const settings = await getSettings();
+        if (!settings.enabled) {
+          return { ok: false, state: "warn", badge: "Выкл", summary: "Расширение выключено" };
+        }
+        if (settings.provider === "bergamot") {
+          const pairs = await listInstalledBergamotPairs().catch(() => []);
+          const hasRuEn = pairs.some((p) => p.pair === "ru-en");
+          const hasEnRu = pairs.some((p) => p.pair === "en-ru");
+          if (hasRuEn && hasEnRu) {
+            return { ok: true, state: "ok", badge: "Офлайн OK", summary: "Bergamot: обе модели (RU↔EN) установлены" };
+          }
+          const missing = [!hasRuEn ? "RU→EN" : "", !hasEnRu ? "EN→RU" : ""].filter(Boolean).join(", ");
+          return {
+            ok: false,
+            state: "warn",
+            badge: "Нет моделей",
+            summary: `Bergamot: скачайте модели (${missing})`,
+          };
+        }
+        if (settings.provider === "native") {
+          return {
+            ok: true,
+            state: "ok",
+            badge: "Браузер",
+            summary: "Встроенный переводчик браузера (Chrome/Edge)",
+          };
+        }
+        if (settings.provider === "yandex" && !settings.yandexApiKey) {
+          return { ok: false, state: "err", badge: "Нет ключа", summary: "Yandex: укажите API-ключ в настройках" };
+        }
+        if (settings.provider === "deepl" && !settings.deeplApiKey) {
+          return { ok: false, state: "err", badge: "Нет ключа", summary: "DeepL: укажите API-ключ в настройках" };
+        }
+        if (!settings.autoTranslateOnline && !settings.remoteMyMemory) {
+          return {
+            ok: true,
+            state: "warn",
+            badge: "Словарь",
+            summary: "Онлайн-перевод выключен — работает локальный словарь",
+          };
+        }
+        if (!probeNetwork) {
+          const label = settings.provider === "auto"
+            ? (settings.deeplApiKey ? "DeepL/Авто" : settings.yandexApiKey ? "Yandex/Авто" : "Google/Авто")
+            : providerDisplayName(settings.provider);
+          return { ok: true, state: "ok", badge: label, summary: `Готов: ${label}` };
+        }
+        const started = Date.now();
+        const probe = await onlineBroker.translate(
+          { text: "кот", sourceLang: "ru", targetLang: "en", contextCategory: "general" },
+          AbortSignal.timeout(4000),
+        );
+        const ms = Date.now() - started;
+        if (probe.text) {
+          const name = providerDisplayName(probe.provider);
+          return {
+            ok: true,
+            state: "ok",
+            badge: `${name} OK`,
+            summary: `Работает: ${name} (${ms} мс${probe.cached ? ", кэш" : ""})`,
+          };
+        }
+        return {
+          ok: false,
+          state: "err",
+          badge: "Недоступен",
+          summary: "Онлайн-переводчик не ответил — проверьте сеть, API-ключ или переключитесь на Bergamot",
+        };
+      })();
     }
     return undefined;
   });
