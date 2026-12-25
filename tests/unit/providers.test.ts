@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SETTINGS, type Settings } from "../../src/core/settings";
+import { createMemoryBackend } from "../../src/storage/idb";
+import {
+  OnlineTranslationBroker,
+  translateWithDeepL,
+  translateWithGoogle,
+  translateWithLibreTranslate,
+  translateWithMyMemory,
+  translateWithYandex,
+} from "../../src/translation/providers";
+
+const signal = () => new AbortController().signal;
+
+describe("multi-provider translation adapters (Google, Yandex, DeepL, MyMemory, LibreTranslate)", () => {
+  it("parses Google Translate segments accurately", async () => {
+    const fetchImpl = (async () =>
+      new Response(JSON.stringify([[["Назовите ", "Name "], ["рождественский фильм", "a Christmas film"]]]), {
+        status: 200,
+      })) as typeof fetch;
+    expect(await translateWithGoogle("Name a Christmas film", "en", "ru", signal(), fetchImpl)).toBe(
+      "Назовите рождественский фильм",
+    );
+  });
+
+  it("parses Yandex Cloud Translate v2 response with Api-Key header", async () => {
+    let authHeader = "";
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      authHeader = (init?.headers as Record<string, string>)?.Authorization ?? "";
+      return new Response(JSON.stringify({ translations: [{ text: "Home Alone" }] }), { status: 200 });
+    }) as typeof fetch;
+    const out = await translateWithYandex("Один дома", "ru", "en", "secret-key", "folder-1", signal(), fetchImpl);
+    expect(out).toBe("Home Alone");
+    expect(authHeader).toBe("Api-Key secret-key");
+  });
+
+  it("routes DeepL :fx keys to api-free.deepl.com and Pro keys to api.deepl.com", async () => {
+    const seenUrls: string[] = [];
+    const fetchImpl = (async (url: string | URL | Request) => {
+      seenUrls.push(String(url));
+      return new Response(JSON.stringify({ translations: [{ text: "Christmas tree" }] }), { status: 200 });
+    }) as typeof fetch;
+    expect(await translateWithDeepL("ёлка", "ru", "en", "abc:fx", signal(), fetchImpl)).toBe("Christmas tree");
+    expect(await translateWithDeepL("ёлка", "ru", "en", "pro-key", signal(), fetchImpl)).toBe("Christmas tree");
+    expect(seenUrls).toEqual([
+      "https://api-free.deepl.com/v2/translate",
+      "https://api.deepl.com/v2/translate",
+    ]);
+  });
+
+  it("parses MyMemory and LibreTranslate responses and rejects insecure remote HTTP", async () => {
+    const mmFetch = (async () =>
+      new Response(JSON.stringify({ responseStatus: 200, responseData: { translatedText: "Borscht" } }), {
+        status: 200,
+      })) as typeof fetch;
+    expect(await translateWithMyMemory("борщ", "ru", "en", signal(), mmFetch)).toBe("Borscht");
+
+    const libreFetch = (async () =>
+      new Response(JSON.stringify({ translatedText: "Noodle soup" }), { status: 200 })) as typeof fetch;
+    expect(
+      await translateWithLibreTranslate("суп с лапшой", "ru", "en", "http://localhost:5000/translate", "", signal(), libreFetch),
+    ).toBe("Noodle soup");
+    expect(
+      await translateWithLibreTranslate("суп", "ru", "en", "http://evil.example/translate", "", signal(), libreFetch),
+    ).toBeNull();
+  });
+
+  it("fails over automatically from rate-limited Google (429) to MyMemory and caches in L2 IDB", async () => {
+    const backend = createMemoryBackend();
+    let calls = 0;
+    const fetchImpl = (async (url: string | URL | Request) => {
+      calls += 1;
+      const target = String(url);
+      if (target.includes("translate.googleapis.com")) {
+        return new Response("Too Many Requests", { status: 429 });
+      }
+      return new Response(JSON.stringify({ responseStatus: 200, responseData: { translatedText: "Kraken" } }), {
+        status: 200,
+      });
+    }) as typeof fetch;
+
+    const settings: Settings = { ...DEFAULT_SETTINGS, provider: "auto", autoTranslateOnline: true };
+    const broker = new OnlineTranslationBroker(async () => settings, fetchImpl, backend);
+
+    const first = await broker.translate(
+      { text: "кракен", sourceLang: "ru", targetLang: "en", contextCategory: "general" },
+      signal(),
+    );
+    expect(first).toEqual({ text: "Kraken", provider: "mymemory", cached: false });
+    expect(calls).toBe(2);
+
+    // Second request served from L2 cache with zero network calls
+    const second = await broker.translate(
+      { text: "кракен", sourceLang: "ru", targetLang: "en", contextCategory: "general" },
+      signal(),
+    );
+    expect(second).toEqual({ text: "Kraken", provider: "mymemory", cached: true });
+    expect(calls).toBe(2);
+  });
+});

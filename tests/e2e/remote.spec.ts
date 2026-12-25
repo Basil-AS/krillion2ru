@@ -58,7 +58,7 @@ test("remote fallback requires consent and trusted input, caches and revokes saf
     });
     const setConsent = (enabled: boolean) => worker.evaluate(async (value) => {
       await (globalThis as TestScope).chrome.storage.local.set({
-        "krillion2ru.settings.v1": { schemaVersion: 1, enabled: true, experimentalDaily: true, remoteMyMemory: value },
+        "krillion2ru.settings.v1": { schemaVersion: 1, enabled: true, experimentalDaily: true, autoTranslateOnline: false, remoteMyMemory: value },
       });
     }, enabled);
     const calls = () => worker.evaluate(() => (globalThis as TestScope).fixtureCalls);

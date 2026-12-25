@@ -13,8 +13,8 @@
         <h2 id="sec-general">Интерфейс и режимы</h2>
         <label class="toggle"><input id="enabled" type="checkbox" disabled> Русский интерфейс</label>
         <label class="toggle"><input id="experimental-daily" type="checkbox" disabled> Экспериментальный перевод Daily Dive</label>
-        <p>Также локализует одиночные раунды Unlimited, Archive и Packs.</p>
-        <label class="toggle"><input id="party-enabled" type="checkbox" disabled> Puffer Party (только чтение, без имён и чата)</label>
+        <p>Переводит вопросы (EN → RU) и ответы (RU → EN) в Daily, Unlimited, Archive, Packs и активных раундах Puffer Party.</p>
+        <label class="toggle"><input id="party-enabled" type="checkbox" disabled> Puffer Party (лобби и HUD, без имён и чата)</label>
         <label class="toggle"><input id="review-enabled" type="checkbox" disabled> Разбор завершённых раундов и экспорт JSON / CSV</label>
         <label class="field">
           <span>Режим отображения вопросов</span>
@@ -25,7 +25,51 @@
           </select>
         </label>
         <label class="toggle"><input id="exact-native-handoff" type="checkbox" disabled> Подставлять точное словарное название при нажатии Dive</label>
-        <p>Также работает по клавише Enter. Только однозначный готовый словарный результат; машинный перевод требует явного выбора.</p>
+        <p>Работает по нажатию Dive или Enter: автоматически подставляет готовый английский перевод в поле перед штатной отправкой.</p>
+      </section>
+
+      <section class="card" aria-labelledby="sec-providers">
+        <h2 id="sec-providers">Переводчики (Google, Yandex, DeepL, MyMemory, LibreTranslate)</h2>
+        <label class="toggle"><input id="auto-translate-online" type="checkbox" disabled> Онлайн-перевод вопросов и ответов вне локального словаря</label>
+        <label class="field">
+          <span>Основной переводчик</span>
+          <select id="provider-select" disabled>
+            <option value="auto">Авто (DeepL/Yandex если задан ключ → Google → MyMemory)</option>
+            <option value="google">Google Translate (бесплатно, без ключа)</option>
+            <option value="yandex">Yandex Cloud Translate (API-ключ)</option>
+            <option value="deepl">DeepL API (Free / Pro ключ)</option>
+            <option value="mymemory">MyMemory (бесплатно, без ключа)</option>
+            <option value="libretranslate">LibreTranslate / свой сервер</option>
+            <option value="bergamot">Только офлайн Bergamot WASM</option>
+            <option value="native">Только встроенный переводчик браузера</option>
+          </select>
+        </label>
+        <details>
+          <summary>API-ключи: Yandex Cloud, DeepL, LibreTranslate</summary>
+          <div class="card" style="margin-top:8px">
+            <label class="field">
+              <span>Yandex Cloud API Key</span>
+              <input id="yandex-api-key" type="password" autocomplete="off" placeholder="AQVN...">
+            </label>
+            <label class="field">
+              <span>Yandex Folder ID (опционально)</span>
+              <input id="yandex-folder-id" type="text" autocomplete="off" placeholder="b1g...">
+            </label>
+            <label class="field">
+              <span>DeepL Auth Key (Free ключ с :fx или Pro)</span>
+              <input id="deepl-api-key" type="password" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx">
+            </label>
+            <label class="field">
+              <span>LibreTranslate URL</span>
+              <input id="libre-url" type="url" autocomplete="off" placeholder="https://libretranslate.com/translate">
+            </label>
+            <label class="field">
+              <span>LibreTranslate API Key (опционально)</span>
+              <input id="libre-api-key" type="password" autocomplete="off">
+            </label>
+            <button id="save-provider-keys" class="primary" type="button">Сохранить ключи и запросить доступ</button>
+          </div>
+        </details>
       </section>
 
       <section class="card" aria-labelledby="sec-bergamot">
@@ -61,9 +105,9 @@
       </section>
 
       <section class="card" aria-labelledby="sec-remote">
-        <h2 id="sec-remote">Резервный сетевой перевод (опционально)</h2>
+        <h2 id="sec-remote">Дополнительный режим MyMemory (наследие)</h2>
         <label class="toggle"><input id="remote-mymemory" type="checkbox" disabled> Разрешить MyMemory для неизвестных ответов</label>
-        <p>При включении текст ответа после паузы ввода передаётся сервису MyMemory. Сервис может сохранять данные и передавать их партнёрам. Не вводите личные данные. Лимит сервиса — 5000 символов в сутки на IP; расширение использует более строгий лимит. <a href="https://mymemory.translated.net/terms-and-conditions" target="_blank" rel="noopener noreferrer">Условия и конфиденциальность</a>.</p>
+        <p>При включении текст ответа после паузы ввода передаётся сервису MyMemory. <a href="https://mymemory.translated.net/terms-and-conditions" target="_blank" rel="noopener noreferrer">Условия и конфиденциальность</a>.</p>
       </section>
 
       <section class="card" aria-labelledby="sec-maintenance">

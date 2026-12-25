@@ -22,8 +22,16 @@ export default defineConfig({
       128: "icons/icon-128.png",
     },
     permissions: ["storage"],
-    optional_host_permissions: [
+    host_permissions: [
+      "https://krillion.io/*",
+      "https://translate.googleapis.com/*",
       "https://api.mymemory.translated.net/*",
+    ],
+    optional_host_permissions: [
+      "https://translate.api.cloud.yandex.net/*",
+      "https://api-free.deepl.com/*",
+      "https://api.deepl.com/*",
+      "https://libretranslate.com/*",
       "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/*",
     ],
     content_security_policy: {

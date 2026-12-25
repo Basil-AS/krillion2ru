@@ -19,8 +19,9 @@ test("opt-in exact native handoff preserves one trusted action on a narrow touch
     await options.goto(`chrome-extension://${new URL(worker.url()).host}/options.html`);
     const daily = options.getByRole("checkbox", { name: "Экспериментальный перевод Daily Dive" });
     const handoff = options.getByRole("checkbox", { name: "Подставлять точное словарное название при нажатии Dive" });
-    await daily.check();
-    await expect(handoff).not.toBeChecked();
+    await expect(daily).toBeChecked();
+    await expect(handoff).toBeChecked();
+    await handoff.uncheck();
     const page = await context.newPage();
     await page.goto("https://krillion.io/");
     await page.bringToFront();

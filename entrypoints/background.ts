@@ -4,22 +4,28 @@ import { clearTranslationCache, deleteBergamotPair, listInstalledBergamotPairs }
 import { BERGAMOT_PORT, BergamotBroker } from "../src/translation/bergamot-broker";
 import { LocalBergamotEngine } from "../src/translation/bergamot-engine";
 import { MYMEMORY_PORT, myMemoryPermissions } from "../src/translation/mymemory";
+import { ONLINE_TRANSLATE_PORT, OnlineTranslationBroker } from "../src/translation/providers";
 import { isDailySender, MyMemoryBroker } from "../src/translation/remote-broker";
 
 export default defineBackground(() => {
   const consent = myMemoryPermissions(import.meta.env.FIREFOX);
-  const broker = new MyMemoryBroker(async () => {
+  const getSettings = async () => {
     const stored = await browser.storage.local.get(SETTINGS_KEY);
-    const settings = readSettings(stored[SETTINGS_KEY]);
+    return readSettings(stored[SETTINGS_KEY]);
+  };
+
+  const broker = new MyMemoryBroker(async () => {
+    const settings = await getSettings();
     return settings.enabled && settings.experimentalDaily && settings.remoteMyMemory &&
       await browser.permissions.contains(consent);
   });
 
+  const onlineBroker = new OnlineTranslationBroker(getSettings);
+
   const bergamotEngine = new LocalBergamotEngine();
   const bergamotBroker = new BergamotBroker(async () => {
-    const stored = await browser.storage.local.get(SETTINGS_KEY);
-    const settings = readSettings(stored[SETTINGS_KEY]);
-    return settings.enabled && settings.bergamotEnabled;
+    const settings = await getSettings();
+    return settings.enabled && (settings.bergamotEnabled || settings.provider === "bergamot" || settings.provider === "auto");
   }, bergamotEngine);
 
   const updateBadge = (enabled: boolean) => {
@@ -31,10 +37,7 @@ export default defineBackground(() => {
     }
   };
 
-  void browser.storage.local.get(SETTINGS_KEY).then(
-    (stored) => updateBadge(readSettings(stored[SETTINGS_KEY]).enabled),
-    () => {},
-  );
+  void getSettings().then((settings) => updateBadge(settings.enabled), () => {});
 
   // Losing permission or turning the feature off aborts active HTTP work.
   browser.permissions.onRemoved.addListener(() => broker.revoke());
@@ -43,7 +46,7 @@ export default defineBackground(() => {
     const settings = readSettings(changes[SETTINGS_KEY]?.newValue);
     updateBadge(settings.enabled);
     if (!settings.enabled || !settings.experimentalDaily || !settings.remoteMyMemory) broker.revoke();
-    if (!settings.enabled || !settings.bergamotEnabled) void bergamotEngine.unload().catch(() => {});
+    if (!settings.enabled) void bergamotEngine.unload().catch(() => {});
   });
 
   browser.runtime.onConnect.addListener((port) => {
@@ -71,6 +74,33 @@ export default defineBackground(() => {
           return;
         }
         void broker.request(message.text, controller.signal).then(reply, () => reply(null));
+      });
+      return;
+    }
+
+    if (port.name === ONLINE_TRANSLATE_PORT) {
+      if (port.sender?.id !== browser.runtime.id) {
+        port.disconnect();
+        return;
+      }
+      const controller = new AbortController();
+      let used = false;
+      let connected = true;
+      const reply = (payload: { text: string | null; provider: string; cached: boolean }) => {
+        if (!connected) return;
+        try { port.postMessage(payload); } catch { /* disconnected */ }
+      };
+      port.onDisconnect.addListener(() => {
+        connected = false;
+        controller.abort();
+      });
+      port.onMessage.addListener((message: unknown) => {
+        if (used || !connected) return;
+        used = true;
+        void onlineBroker.translate(message, controller.signal).then(
+          reply,
+          () => reply({ text: null, provider: "", cached: false }),
+        );
       });
       return;
     }
