@@ -36,7 +36,7 @@ export const DEFAULT_LIBRE_URL = "https://libretranslate.com/translate";
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
   schemaVersion: 1,
   enabled: true,
-  displayMode: "ru",
+  displayMode: "bilingual",
   experimentalDaily: true,
   partyEnabled: true,
   reviewEnabled: true,
@@ -64,7 +64,7 @@ const VALID_PROVIDERS = new Set<TranslationProviderId>([
 ]);
 
 function readDisplayMode(value: unknown): DisplayMode {
-  return value === "bilingual" || value === "original" || value === "ru" ? value : "ru";
+  return value === "bilingual" || value === "original" || value === "ru" ? value : DEFAULT_SETTINGS.displayMode;
 }
 
 function readProvider(value: unknown): TranslationProviderId {

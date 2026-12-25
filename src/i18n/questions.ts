@@ -179,11 +179,17 @@ const YEAR_DECADE = /^(name (?:a|an) (?:movie|film)) from the (\d{4})s$/;
 const YEAR_RANGE = /^(name (?:a|an) (?:movie|film)) released between (\d{4}) and (\d{4})$/;
 const IMDB_VOTES = /^(.*?) \((\d{1,3}(?:,\d{3})+|\d{1,9})\+ imdb votes\)$/;
 
-// Explicit English-language wordplay constraints: keep the English letter/word
-// requirement crystal clear so it is never silently converted into a Russian task.
-const WORD_STARTS = /^name an? english word starting with "([a-z]{1,6})"$/;
-const WORD_ENDS = /^name an? english word ending in "([a-z]{1,6})"$/;
-const WORD_LENGTH = /^name an? (\d{1,2})-letter english word$/;
+// Explicit English-language wordplay constraints: keep the English letter/suffix
+// requirement crystal clear and never transliterate Latin letters or endings (-ing, -ed, etc.).
+const WORD_STARTS =
+  /^name an?(?: english)? word (?:starting|beginning) with(?: the letter)? ["'«»]?(-?[a-z]{1,8}-?)["'«»]?$/i;
+const WORD_ENDS =
+  /^name an?(?: english)? word (?:ending|that ends) (?:in|with)(?: the(?: letters?| suffix))? ["'«»]?(-?[a-z]{1,8}-?)["'«»]?$/i;
+const WORD_CONTAINS =
+  /^name an?(?: english)? word (?:containing|that contains|with)(?: the(?: letters?))? ["'«»]?(-?[a-z]{1,8}-?)["'«»]?$/i;
+const WORD_WITHOUT =
+  /^name an?(?: english)? word without(?: the(?: letter))? ["'«»]?([a-z]{1,4})["'«»]?$/i;
+const WORD_LENGTH = /^name an? (\d{1,2})-letter(?: english)? word$/i;
 
 function translateFilmStem(stem: string): QuestionTranslation | null {
   const direct = SIMPLE.get(stem);
@@ -203,10 +209,12 @@ function translateFilmStem(stem: string): QuestionTranslation | null {
 
 export function translateQuestion(source: string): QuestionTranslation | null {
   if (typeof source !== "string" || source.length > 4096) return null;
-  const normalized = source.trim().replace(/\s+/gu, " ").toLowerCase();
+  const trimmed = source.trim().replace(/\s+/gu, " ");
+  const normalized = trimmed.toLowerCase();
   if (!normalized) return null;
   const punctuation = /[.?!]$/.exec(normalized)?.[0] ?? "";
   const stem = punctuation ? normalized.slice(0, -1) : normalized;
+  const rawStem = punctuation ? trimmed.slice(0, -1) : trimmed;
 
   const exact = SIMPLE.get(stem);
   if (exact) return { text: exact.text + punctuation, category: exact.category };
@@ -223,7 +231,7 @@ export function translateQuestion(source: string): QuestionTranslation | null {
     return null;
   }
 
-  let wordMatch = WORD_STARTS.exec(stem);
+  let wordMatch = WORD_STARTS.exec(rawStem);
   if (wordMatch?.[1]) {
     return {
       text: `Назовите английское слово, начинающееся на «${wordMatch[1]}»${punctuation}`,
@@ -231,7 +239,7 @@ export function translateQuestion(source: string): QuestionTranslation | null {
       wordplay: true,
     };
   }
-  wordMatch = WORD_ENDS.exec(stem);
+  wordMatch = WORD_ENDS.exec(rawStem);
   if (wordMatch?.[1]) {
     return {
       text: `Назовите английское слово, оканчивающееся на «${wordMatch[1]}»${punctuation}`,
@@ -239,7 +247,23 @@ export function translateQuestion(source: string): QuestionTranslation | null {
       wordplay: true,
     };
   }
-  wordMatch = WORD_LENGTH.exec(stem);
+  wordMatch = WORD_CONTAINS.exec(rawStem);
+  if (wordMatch?.[1]) {
+    return {
+      text: `Назовите английское слово, содержащее «${wordMatch[1]}»${punctuation}`,
+      category: "wordplay",
+      wordplay: true,
+    };
+  }
+  wordMatch = WORD_WITHOUT.exec(rawStem);
+  if (wordMatch?.[1]) {
+    return {
+      text: `Назовите английское слово без буквы «${wordMatch[1]}»${punctuation}`,
+      category: "wordplay",
+      wordplay: true,
+    };
+  }
+  wordMatch = WORD_LENGTH.exec(rawStem);
   if (wordMatch?.[1]) {
     return {
       text: `Назовите английское слово из ${wordMatch[1]} букв${punctuation}`,

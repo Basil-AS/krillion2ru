@@ -176,6 +176,8 @@ export class DailyLocalizer {
   private active: Surface | null = null;
   private change?: PromptChange;
   private panel?: HTMLDivElement;
+  private promptOriginal?: HTMLDivElement;
+  private dockResizeObserver?: ResizeObserver;
   private original?: HTMLSpanElement;
   private originalButton?: HTMLButtonElement;
   private preview?: HTMLButtonElement;
@@ -308,7 +310,7 @@ export class DailyLocalizer {
       if (this.roots.has(card)) continue;
       const observer = new MutationObserver((records) => {
         for (const record of records) {
-          if (this.panel?.contains(record.target)) continue;
+          if (this.panel?.contains(record.target) || this.promptOriginal?.contains(record.target)) continue;
           if (record.type === "characterData") {
             if (record.target === this.change?.node && this.change.translated === this.change.node.data) continue;
             if (!record.target.parentElement?.closest(`.prompt, ${VERDICT_SELECTOR}`)) continue;
@@ -361,11 +363,34 @@ export class DailyLocalizer {
     this.renderQuestion();
   }
 
+  private syncPromptOriginal(surface: Surface): void {
+    const isLiveLayout = Boolean(surface.dock || surface.card.closest(".ds-root"));
+    if (!isLiveLayout || !this.change || this.displayMode !== "bilingual") {
+      this.promptOriginal?.remove();
+      this.promptOriginal = undefined;
+      return;
+    }
+    if (!this.promptOriginal) {
+      const el = this.doc.createElement("div");
+      el.setAttribute("data-kr2-prompt-orig", "");
+      el.lang = "en";
+      el.style.cssText =
+        "font-size:12px;line-height:1.3;opacity:.7;margin-top:4px;text-align:center;font-weight:400;letter-spacing:.01em;pointer-events:none;user-select:text;overflow-wrap:anywhere";
+      this.promptOriginal = el;
+    }
+    const text = this.change.original.trim();
+    if (this.promptOriginal.textContent !== text) this.promptOriginal.textContent = text;
+    if (this.promptOriginal.previousElementSibling !== surface.prompt) {
+      surface.prompt.after(this.promptOriginal);
+    }
+  }
+
   private applyPromptTranslation(): void {
     const surface = this.active;
     if (!surface) return;
     if (this.displayMode === "original") {
       this.restorePrompt();
+      this.syncPromptOriginal(surface);
       return;
     }
     const source = this.source;
@@ -374,8 +399,14 @@ export class DailyLocalizer {
     const translatedText = localTemplate?.text ??
       (machineSnap.source === source && machineSnap.outcome === "ready" ? machineSnap.text : null);
 
-    if (!translatedText) return;
-    if (this.change?.node === surface.label && surface.label.data === this.change.translated) return;
+    if (!translatedText) {
+      this.syncPromptOriginal(surface);
+      return;
+    }
+    if (this.change?.node === surface.label && surface.label.data === this.change.translated) {
+      this.syncPromptOriginal(surface);
+      return;
+    }
 
     this.restorePrompt();
     const original = surface.label.data;
@@ -386,11 +417,16 @@ export class DailyLocalizer {
       surface.label.data = value;
       if (this.original) this.original.textContent = original.trim();
     }
+    this.syncPromptOriginal(surface);
     if (this.originalButton && this.original) {
-      show(this.originalButton, !!this.change);
-      if (this.displayMode === "bilingual" && this.change) {
+      const showInPanel = Boolean(this.change) && !surface.dock;
+      show(this.originalButton, showInPanel);
+      if (showInPanel && this.displayMode === "bilingual") {
         show(this.original, true);
         this.originalButton.setAttribute("aria-expanded", "true");
+      } else if (!showInPanel) {
+        show(this.original, false);
+        this.originalButton.setAttribute("aria-expanded", "false");
       }
     }
     this.renderPanelVisibility();
@@ -432,11 +468,12 @@ export class DailyLocalizer {
     this.applyPromptTranslation();
 
     if (this.originalButton && this.original) {
-      show(this.originalButton, !!this.change);
-      if (this.displayMode === "bilingual" && this.change) {
+      const showInPanel = Boolean(this.change) && !surface.dock;
+      show(this.originalButton, showInPanel);
+      if (showInPanel && this.displayMode === "bilingual") {
         show(this.original, true);
         this.originalButton.setAttribute("aria-expanded", "true");
-      } else if (!this.change) {
+      } else {
         show(this.original, false);
         this.originalButton.setAttribute("aria-expanded", "false");
       }
@@ -460,12 +497,25 @@ export class DailyLocalizer {
     this.resolveDraft();
   }
 
+  private positionDockPanel(surface: Surface): void {
+    if (!this.panel || !surface.dock) return;
+    const rect = surface.dock.getBoundingClientRect();
+    const view = this.doc.defaultView;
+    const vh = view?.innerHeight ?? 800;
+    const vw = view?.innerWidth ?? 540;
+    const bottomPx = rect.height > 0 ? Math.max(12, Math.round(vh - rect.top + 10)) : 120;
+    this.panel.style.bottom = `${bottomPx}px`;
+    const targetWidth = rect.width > 120 ? Math.min(Math.round(rect.width), vw - 20) : Math.min(540, vw - 20);
+    this.panel.style.width = `${Math.max(240, targetWidth)}px`;
+  }
+
   private ensurePanelMounted(surface: Surface): void {
     if (!this.panel) return;
     if (surface.dock) {
       if (this.panel.parentElement !== this.doc.body) {
         this.doc.body.append(this.panel);
       }
+      this.positionDockPanel(surface);
     } else if (this.panel.parentElement !== surface.prompt.parentElement) {
       surface.prompt.after(this.panel);
     }
@@ -525,6 +575,16 @@ export class DailyLocalizer {
         this.failOpen();
       }
     }, { capture: true, signal: this.listeners.signal });
+    if (surface.dock) {
+      const reposition = () => this.positionDockPanel(surface);
+      this.doc.defaultView?.addEventListener("resize", reposition, { passive: true, signal: this.listeners.signal });
+      this.doc.defaultView?.addEventListener("scroll", reposition, { passive: true, signal: this.listeners.signal });
+      const ResizeObs = this.doc.defaultView?.ResizeObserver;
+      if (typeof ResizeObs === "function") {
+        this.dockResizeObserver = new ResizeObs(reposition);
+        this.dockResizeObserver.observe(surface.dock);
+      }
+    }
     this.createPanel(surface);
   }
 
@@ -560,7 +620,7 @@ export class DailyLocalizer {
     const panel = this.doc.createElement("div");
     panel.setAttribute(OWN, "");
     const dockStyle = surface.dock
-      ? "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:2147483640;background:rgba(7,25,43,0.95);color:#f8fafc;border:1px solid rgba(56,189,248,0.6);border-radius:10px;padding:7px 12px;width:min(calc(100vw - 24px),540px);box-shadow:0 6px 24px rgba(0,0,0,0.45);"
+      ? "position:fixed;left:50%;transform:translateX(-50%);bottom:120px;z-index:2147483640;background:rgba(7,25,43,0.94);color:#f8fafc;border:1px solid rgba(56,189,248,0.55);border-radius:8px;padding:5px 10px;width:min(calc(100vw - 20px),540px);box-shadow:0 4px 18px rgba(0,0,0,0.42);"
       : "";
     panel.style.cssText = `${dockStyle}font:inherit;font-size:.82em;line-height:1.35;overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:.35em .6em`;
     const originalButton = this.doc.createElement("button");
@@ -627,7 +687,7 @@ export class DailyLocalizer {
       this.refresh();
       const current = this.active;
       const equivalent = this.state.readyEquivalent();
-      if (!current || !current.input || previous !== current || this.composing ||
+      if (!current?.input || previous !== current || this.composing ||
           snapshot.generation !== this.state.snapshot().generation ||
           current.input.value !== snapshot.draft || !equivalent || equivalent !== expected ||
           current.input.disabled || current.input.readOnly) return;
@@ -666,7 +726,7 @@ export class DailyLocalizer {
   }
 
   private resolveDraft(force = false): void {
-    if (!this.active || !this.active.input) return;
+    if (!this.active?.input) return;
     const draft = this.active.input.value;
     if (force && !this.composing) this.state.setDraft("", false);
     this.state.setDraft(draft, this.composing);
@@ -742,7 +802,7 @@ export class DailyLocalizer {
       }, () => {
         if (this.state.finishTranslation(ticket, { kind: "unavailable" })) this.resolveDraft();
       });
-    }, this.native.status === "ready" || this.bergamotEnabled ? 120 : 180);
+    }, this.native.status === "ready" || this.bergamotEnabled ? 70 : 100);
     const cancel = () => clearTimeout(timer);
     ticket.signal.addEventListener("abort", cancel, { once: true });
   }
@@ -782,7 +842,7 @@ export class DailyLocalizer {
             const snapshot = this.state.snapshot();
             this.refresh();
             const current = this.active;
-            if (!current || !current.input || previous !== current ||
+            if (!current?.input || previous !== current ||
                 snapshot.generation !== this.state.snapshot().generation ||
                 current.input.value !== snapshot.draft ||
                 current.input.disabled || current.input.readOnly) return;
@@ -825,9 +885,13 @@ export class DailyLocalizer {
 
   private renderPanelVisibility(): void {
     if (!this.panel) return;
-    this.panel.style.display = [...this.panel.children].some(
+    const hasVisibleChild = [...this.panel.children].some(
       (child) => child instanceof HTMLElement && !child.hidden,
-    ) ? "flex" : "none";
+    );
+    this.panel.style.display = hasVisibleChild ? "flex" : "none";
+    if (hasVisibleChild && this.active?.dock) {
+      this.positionDockPanel(this.active);
+    }
   }
 
   private restorePrompt(): void {
@@ -840,7 +904,11 @@ export class DailyLocalizer {
     this.questionTranslation.setSource(null);
     this.listeners?.abort();
     this.listeners = undefined;
+    this.dockResizeObserver?.disconnect();
+    this.dockResizeObserver = undefined;
     this.restorePrompt();
+    this.promptOriginal?.remove();
+    this.promptOriginal = undefined;
     this.verdict.restoreAll();
     this.panel?.remove();
     this.panel = undefined;
