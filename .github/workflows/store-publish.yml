@@ -1,0 +1,132 @@
+name: Publish to Chrome Web Store & Firefox AMO
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing GitHub Release tag (e.g. v1.0.0 or v0.9.0-beta.3)"
+        required: true
+        type: string
+      target:
+        description: "Store target"
+        required: true
+        default: both
+        type: choice
+        options:
+          - both
+          - chrome
+          - firefox
+      submit:
+        description: "Chrome: submit for review immediately (false = upload draft only)"
+        required: true
+        default: false
+        type: boolean
+      dry_run:
+        description: "Dry run (verify credentials, listing, and SHA256 without uploading)"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: Validate protected branch and release tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - name: Require protected master branch and valid tag
+        id: tag
+        env:
+          REF_PROTECTED: ${{ github.ref_protected }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/master
+          test "$REF_PROTECTED" = true
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  chrome:
+    name: Publish to Chrome Web Store (API v2)
+    needs: guard
+    if: inputs.target == 'both' || inputs.target == 'chrome'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: chrome-production
+    concurrency:
+      group: store-publish-chrome
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Download and verify immutable GitHub Release Chrome artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          mkdir -p release-assets
+          gh release download "$TAG" -D release-assets -p "krillion2ru-${VERSION}-chrome.zip" -p "SHA256SUMS.txt"
+          (cd release-assets && grep "krillion2ru-${VERSION}-chrome.zip" SHA256SUMS.txt | sha256sum -c -)
+      - name: Upload / publish to Chrome Web Store
+        env:
+          CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON: ${{ secrets.CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+          VERSION: ${{ needs.guard.outputs.version }}
+          SUBMIT: ${{ inputs.submit }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          node scripts/store-publish.mjs chrome \
+            --zip "release-assets/krillion2ru-${VERSION}-chrome.zip" \
+            --submit "$SUBMIT" \
+            --dry-run "$DRY_RUN"
+
+  firefox:
+    name: Publish to Firefox Add-ons (AMO API v5)
+    needs: guard
+    if: inputs.target == 'both' || inputs.target == 'firefox'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: firefox-production
+    concurrency:
+      group: store-publish-firefox
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Download and verify immutable GitHub Release Firefox + sources artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          mkdir -p release-assets
+          gh release download "$TAG" -D release-assets \
+            -p "krillion2ru-${VERSION}-firefox.zip" \
+            -p "krillion2ru-${VERSION}-sources.zip" \
+            -p "SHA256SUMS.txt"
+          (cd release-assets && grep -E "krillion2ru-${VERSION}-(firefox|sources)\.zip" SHA256SUMS.txt | sha256sum -c -)
+      - name: Upload / submit version to Firefox AMO
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          AMO_ADDON_ID: ${{ vars.AMO_ADDON_ID }}
+          VERSION: ${{ needs.guard.outputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          node scripts/store-publish.mjs firefox \
+            --zip "release-assets/krillion2ru-${VERSION}-firefox.zip" \
+            --sources "release-assets/krillion2ru-${VERSION}-sources.zip" \
+            --dry-run "$DRY_RUN"
