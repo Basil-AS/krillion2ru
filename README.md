@@ -13,9 +13,9 @@
 
 <br>
 
-[![Скачать последний релиз](https://img.shields.io/badge/GitHub_Releases-Скачать_ZIP-24292f?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Basil-AS/krillion2ru/releases/latest)
-[![Chrome Web Store](https://img.shields.io/badge/Chrome_Web_Store-На_модерации-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](#статус-публикации-в-магазинах)
-[![Firefox Add-ons](https://img.shields.io/badge/Firefox_AMO_(Desktop_%2B_Android)-На_модерации-FF7139?style=for-the-badge&logo=firefox&logoColor=white)](#статус-публикации-в-магазинах)
+[![Скачать последний релиз](https://img.shields.io/badge/GitHub_Releases-Скачать_ZIP-24292f?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Basil-AS/krillion2ru/releases)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome_Web_Store-Установить-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/krillion2ru/aebackknglmgkpgeoggfdkkjoemhojnp)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox_AMO_(Desktop_%2B_Android)-Ожидается-FF7139?style=for-the-badge&logo=firefox&logoColor=white)](#статус-публикации-в-магазинах)
 <br>
 [![Opera Add-ons](https://img.shields.io/badge/Opera_Add--ons-Совместимо_(Chrome_ZIP)-FF1B2D?style=for-the-badge&logo=opera&logoColor=white)](#статус-публикации-в-магазинах)
 [![Edge Add-ons](https://img.shields.io/badge/Edge_Add--ons-Совместимо_(Chrome_ZIP)-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white)](#статус-публикации-в-магазинах)
@@ -31,16 +31,24 @@
 
 ## Статус публикации в магазинах
 
-| Магазин / Платформа | Пакет сборки | Автоматическая проверка CI | Статус деплоя | Установка сейчас |
-|---|---|---|---|---|
-| **GitHub Releases** | `*-chrome.zip`, `*-firefox.zip`, `*-sources.zip` + SBOM + `SHA256SUMS.txt` | Автопубликация по тегу (`release.yml`) | **Опубликовано (`v0.9.0-beta.4`)** | [Скачать с Releases](https://github.com/Basil-AS/krillion2ru/releases) |
-| **Chrome Web Store** *(Chrome, Brave, Яндекс.Браузер)* | `*-chrome.zip` (MV3) | Playwright E2E (8 тестов), живой `krillion.io`, бюджеты, манифест | **На модерации** *(первичная заявка отправлена; автодеплой `store-publish.yml` готов)* | [Ручная установка Chrome](#chrome--chromium--brave--opera--edge) |
-| **Firefox Add-ons (AMO)** *(Desktop 140+, Android 142+, Zen)* | `*-firefox.zip` + `*-sources.zip` (MV3) | `web-ext lint` (0/0/0), Firefox 140/162 Desktop, Android 142/161 эмулятор API 35 | **На модерации** *(первичная заявка отправлена; ключи AMO подтверждены, `store-publish.yml` готов)* | [Ручная установка Firefox](#firefox-desktop-140--zen-browser) |
-| **Opera Add-ons** | `*-chrome.zip` (Chromium MV3) | Совместимый Chromium MV3 пакет | **Готово к подаче** *(в Opera также работает установка из CWS)* | [Ручная установка](#chrome--chromium--brave--opera--edge) |
-| **Microsoft Edge Add-ons** | `*-chrome.zip` (Chromium MV3) | Совместимый Chromium MV3 пакет | **Готово к подаче** *(бесплатный стор, тот же ZIP)* | [Ручная установка](#chrome--chromium--brave--opera--edge) |
-| **Safari (macOS / iOS App Store)** | Требуется Xcode-обёртка (`safari-web-extension-converter`) | — | **В планах** *(требуется macOS + Apple Developer Program \$99/год)* | Не доступно |
+Актуально на 27 декабря 2026 года. Последний предварительный релиз на GitHub — [`v0.9.0-beta.4`](https://github.com/Basil-AS/krillion2ru/releases/tag/v0.9.0-beta.4), версия манифеста `0.9.0.204`. Стабильного релиза `v1.0.0` пока нет.
 
-> **Примечание по статусам**: загрузка в магазин ≠ одобрение модерацией. Автоматический деплой в Chrome Web Store и Firefox AMO включается только после ручного создания первичных карточек (ограничение API v2), включения защиты ветки `master` и стабильного релиза `v1.0.0`. Подробности процесса — в [docs/CI-CD.md](docs/CI-CD.md).
+| Магазин / Платформа | Доступная версия | Статус | Установка |
+|---|---|---|---|
+| **GitHub Releases** | `0.9.0-beta.4` (26.12.2026) | **Опубликован prerelease** | [Все релизы](https://github.com/Basil-AS/krillion2ru/releases) · [Chrome ZIP](https://github.com/Basil-AS/krillion2ru/releases/download/v0.9.0-beta.4/krillion2ru-0.9.0-beta.4-chrome.zip) · [Firefox ZIP](https://github.com/Basil-AS/krillion2ru/releases/download/v0.9.0-beta.4/krillion2ru-0.9.0-beta.4-firefox.zip) |
+| **Chrome Web Store** *(Chrome, совместимые Chromium-браузеры)* | `0.9.0-beta.3` (26.12.2026) | **Опубликовано** — публичная карточка доступна; `beta.4` в магазине пока не подтверждена | [Карточка Krillion2RU в Chrome Web Store](https://chromewebstore.google.com/detail/krillion2ru/aebackknglmgkpgeoggfdkkjoemhojnp) |
+| **Firefox Add-ons (AMO)** *(Desktop 140+, Android 142+, Zen)* | — | **Публичная публикация не подтверждена** — в каталоге дополнение пока не найдено | [Поиск в AMO](https://addons.mozilla.org/ru/firefox/search/?q=Krillion2RU) · [Временная установка Firefox Desktop](#firefox-desktop-140--zen-browser) |
+| **Opera Add-ons** | — | Отдельная публикация не подтверждена | [Ручная установка Chromium ZIP](#chrome--chromium--brave--opera--edge) |
+| **Microsoft Edge Add-ons** | — | Отдельная публикация не подтверждена | [Ручная установка Chromium ZIP](#chrome--chromium--brave--opera--edge) |
+| **Safari (macOS / iOS App Store)** | — | В планах; требуется Xcode-обёртка | Не доступно |
+
+### Что нового в последнем релизе
+
+- [`v0.9.0-beta.4`](https://github.com/Basil-AS/krillion2ru/releases/tag/v0.9.0-beta.4) — исправлена защита английских слов в типографских кавычках и ложное распознавание предлогов (`at`, `from`) как букв в заданиях с игрой слов.
+- [`v0.9.0-beta.3`](https://github.com/Basil-AS/krillion2ru/releases/tag/v0.9.0-beta.3) — устранено перекрытие игрового интерфейса, добавлены компактный popup, диагностика переводчиков и строка оригинала вопроса.
+- Полная история изменений — в [CHANGELOG.md](CHANGELOG.md). В GitHub-релизах опубликованы архивы браузерных сборок, исходники, SBOM CycloneDX/SPDX и контрольные суммы.
+
+> Версии в GitHub и магазинах могут различаться: загрузка пакета и успешная проверка API не означают одобрение или публичную публикацию. Проверяйте версию в карточке магазина. Обновления через `store-publish.yml` запускаются отдельно; требования к публикации описаны в [docs/CI-CD.md](docs/CI-CD.md).
 
 ---
 
@@ -63,7 +71,11 @@
 
 ## Быстрая установка
 
-### Из готовых релизов GitHub (рекомендуется до публикации в сторах)
+### Из Chrome Web Store
+
+Откройте [карточку Krillion2RU](https://chromewebstore.google.com/detail/krillion2ru/aebackknglmgkpgeoggfdkkjoemhojnp) в совместимом браузере и установите расширение. Для более свежей бета-версии используйте GitHub Releases.
+
+### Из готовых релизов GitHub (ручная установка)
 
 Скачайте нужный архив со страницы [Releases](https://github.com/Basil-AS/krillion2ru/releases) и при желании проверьте контрольную сумму:
 
@@ -88,7 +100,7 @@ sha256sum -c SHA256SUMS.txt
 #### Firefox Android 142+
 
 1. Для локальной отладки через `adb`: `pnpm run dev:android` или `web-ext run --target=firefox-android`.
-2. Установка подписанного дополнения из AMO станет доступна после первичной публикации листинга.
+2. Для обычной установки нужен подписанный пакет AMO; публичная публикация пока не подтверждена.
 
 ### Сборка из исходников (Linux / Windows / macOS)
 
