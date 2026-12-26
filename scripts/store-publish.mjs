@@ -53,10 +53,19 @@ async function readJsonSafe(response, label) {
 }
 
 export async function mintChromeAccessToken(env, fetcher = fetch, now = Date.now()) {
+  const raw = requiredEnv(env, "CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON", 65536);
   let service;
   try {
-    service = JSON.parse(requiredEnv(env, "CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON", 65536));
+    service = JSON.parse(raw);
   } catch {
+    try {
+      const decoded = Buffer.from(raw.replace(/\s+/g, ""), "base64").toString("utf8");
+      service = decoded.trim().startsWith("{") ? JSON.parse(decoded) : null;
+    } catch {
+      service = null;
+    }
+  }
+  if (!service) {
     throw new PublishError("CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON is missing or invalid");
   }
   if (
