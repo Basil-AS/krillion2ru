@@ -183,6 +183,12 @@ test("live krillion.io split .ds-card + form.ds-dock layout works out of the box
     await expectPanelAligned(page);
     await expect(partyOriginal).toBeVisible();
     expect(await partyOriginal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+    // A new visible prompt with typographic quotes is translated locally,
+    // preserving the Latin sequence rather than treating it as a digit.
+    await page.locator(".ds-card .prompt").evaluate((el) => { el.textContent = "Name an English word starting with “wr”"; });
+    await expect(page.locator(".ds-card .prompt")).toHaveText("Назовите английское слово, начинающееся на «wr»");
+    await expect(partyOriginal).toHaveText("Name an English word starting with “wr”");
   } finally {
     await context.close();
   }
