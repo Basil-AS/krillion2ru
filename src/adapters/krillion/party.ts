@@ -8,7 +8,7 @@ import { classifyKrillionRoute } from "./registry";
 
 const PARTY_ROOT = ".pf-root";
 const PARTY_EXCLUDED =
-  ".pf-name, .pf-chat-list, .pf-timer, .ds-time-digits, .pf-room .c, .pf-room .h, .ds-card .prompt, input, textarea, [contenteditable], [data-kr2-daily], [data-kr2-review]";
+  ".pf-name, .pf-chat-list, .pf-timer, .ds-time-digits, .pf-room .c, .pf-room .h, .ds-card .prompt, input, textarea, [contenteditable], [data-kr2-daily], [data-kr2-prompt-orig], [data-kr2-review]";
 
 const PARTY_LABELS = new Map<string, string>([
   ["puffer party", "Вечеринка Puffer"],

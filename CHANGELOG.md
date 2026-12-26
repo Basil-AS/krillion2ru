@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Increase the inline English original question from 12 to 14 CSS px with a slightly larger line height, preserving the compact bilingual layout.
+- Preserve the English original in Puffer Party by excluding the extension-owned original line from the lobby/HUD translator.
 - Align the live answer translation strip with the actual native control row rather than the full-width dock; retain responsive wrapping and vertical separation.
 - Document the proposed translator quality, latency and selection benchmark; no measured ranking or new benchmark UI is shipped yet.
 
