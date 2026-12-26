@@ -197,6 +197,59 @@ const WORD_WITHOUT =
   /^name an?(?: english)? word (?:without|that does not contain|not containing)(?: the letters?)? ["'«»“”„‟‘’`]?([a-z]{1,4})["'«»“”„‟‘’`]?$/i;
 const WORD_LENGTH = /^name an? (\d{1,2})-letter(?: english)? word$/i;
 
+// Names of known entity types have a different grammatical subject than English words.
+// Match the complete explicit name constraint; never interpret an unquoted ordinary
+// multi-letter word (such as "vowel") as a literal unless the question says letters.
+const ENTITY_NAME_CONSTRAINT =
+  /^name an? ([a-z]+(?: [a-z]+){0,3}) whose name (starts with|begins with|ends with|ends in|contains)( the letters?)? (["'«»“”„‟‘’`])?([a-z]{1,12})(["'«»“”„‟‘’`])?$/i;
+
+const ENTITY_NAME_FORMS = new Map<string, Readonly<{ noun: string; relative: "которого" | "которой"; category: Category }>>([
+  ["animal", { noun: "животное", relative: "которого", category: "animal" }],
+  ["bird", { noun: "птицу", relative: "которой", category: "animal" }],
+  ["fish", { noun: "рыбу", relative: "которой", category: "animal" }],
+  ["country", { noun: "страну", relative: "которой", category: "country" }],
+  ["city", { noun: "город", relative: "которого", category: "city" }],
+  ["capital city", { noun: "столицу", relative: "которой", category: "city" }],
+  ["river", { noun: "реку", relative: "которой", category: "geography" }],
+  ["mountain", { noun: "гору", relative: "которой", category: "geography" }],
+  ["movie", { noun: "фильм", relative: "которого", category: "film" }],
+  ["film", { noun: "фильм", relative: "которого", category: "film" }],
+  ["book", { noun: "книгу", relative: "которой", category: "book" }],
+  ["song", { noun: "песню", relative: "которой", category: "music" }],
+  ["band", { noun: "музыкальную группу", relative: "которой", category: "music" }],
+  ["video game", { noun: "видеоигру", relative: "которой", category: "game" }],
+  ["language", { noun: "язык", relative: "которого", category: "language" }],
+  ["fruit", { noun: "фрукт", relative: "которого", category: "food" }],
+  ["vegetable", { noun: "овощ", relative: "которого", category: "food" }],
+  ["chemical element", { noun: "химический элемент", relative: "которого", category: "science" }],
+  ["planet", { noun: "планету", relative: "которой", category: "science" }],
+  ["sport", { noun: "вид спорта", relative: "которого", category: "sport" }],
+]);
+
+function translateEntityNameConstraint(source: string, punctuation: string): QuestionTranslation | null {
+  const match = ENTITY_NAME_CONSTRAINT.exec(source);
+  if (!match) return null;
+  const noun = match[1];
+  const operation = match[2]?.toLowerCase();
+  const literal = match[5];
+  if (!noun || !operation || !literal || Boolean(match[4]) !== Boolean(match[6])) return null;
+  if (literal.length > 1 && !match[3] && !match[4]) return null;
+  const form = ENTITY_NAME_FORMS.get(noun.toLowerCase());
+  if (!form) return null;
+  const token = literal.length === 1 ? `букву «${literal}»` : `«${literal}»`;
+  const constraint = operation === "contains"
+    ? `содержит ${token}`
+    : operation.startsWith("ends")
+      ? `оканчивается на ${token}`
+      : `начинается на ${token}`;
+  return {
+    text: `Назовите ${form.noun}, название ${form.relative} ${constraint}${punctuation}`,
+    category: form.category,
+    wordplay: true,
+  };
+}
+
+
 function translateFilmStem(stem: string): QuestionTranslation | null {
   const direct = SIMPLE.get(stem);
   if (direct) return direct;
@@ -236,6 +289,9 @@ export function translateQuestion(source: string): QuestionTranslation | null {
     }
     return null;
   }
+
+  const entityName = translateEntityNameConstraint(rawStem, punctuation);
+  if (entityName) return entityName;
 
   let wordMatch = WORD_STARTS.exec(rawStem);
   if (wordMatch?.[1]) {

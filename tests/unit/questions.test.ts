@@ -30,6 +30,23 @@ describe("complete question templates", () => {
       text: "Назовите фильм с женщиной в главной роли (не менее 2,000 голосов на IMDb)", category: "film",
     });
   });
+  it("preserves explicit name constraints in known entity categories without treating letters as digits", () => {
+    expect(translateQuestion("Name an animal whose name starts with P")).toEqual({
+      text: "Назовите животное, название которого начинается на букву «P»",
+      category: "animal",
+      wordplay: true,
+    });
+    expect(translateQuestion("Name a country whose name begins with “Ch”!")?.text)
+      .toBe("Назовите страну, название которой начинается на «Ch»!");
+    expect(translateQuestion("Name a city whose name ends in “burg”")?.text)
+      .toBe("Назовите город, название которого оканчивается на «burg»");
+    expect(translateQuestion("Name a film whose name contains the letters “th”")?.text)
+      .toBe("Назовите фильм, название которого содержит «th»");
+    expect(translateQuestion("Name an animal whose name starts with a vowel")).toBeNull();
+    expect(translateQuestion("Name an animal whose name starts with vowel")).toBeNull();
+    expect(translateQuestion("Name an animal whose name starts with P except extinct ones")).toBeNull();
+    expect(translateQuestion("Name an animal whose name starts with “P")).toBeNull();
+  });
   it("preserves Latin letter sequences across typographic quotes and wordplay variants", () => {
     for (const token of ['"wr"', "“wr”", "‘wr’", "«wr»", "„wr“", "wr", "`wr`"]) {
       expect(translateQuestion(`Name an English word starting with ${token}`)).toEqual({

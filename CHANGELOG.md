@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Translate explicit letter constraints on known entity names locally (animals, places, titles and other categories), preserving Latin case and never interpreting a letter as a digit.
+
 - Use reviewed Russian wording for engineering disciplines and grated foods, preserving the cheese-equivalence constraint and context category. Document the planned transliteration, configurable shortcuts, and opt-in multi-provider workflow (not yet implemented).
 
 - Fix English wordplay questions with typographic quotes and Latin letter sequences. Replace numeric machine-translation placeholders with validated alphabetic markers and bypass older cached question translations.
