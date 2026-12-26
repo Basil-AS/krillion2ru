@@ -375,7 +375,7 @@ export class DailyLocalizer {
       el.setAttribute("data-kr2-prompt-orig", "");
       el.lang = "en";
       el.style.cssText =
-        "font-size:12px;line-height:1.3;opacity:.7;margin-top:4px;text-align:center;font-weight:400;letter-spacing:.01em;pointer-events:none;user-select:text;overflow-wrap:anywhere";
+        "font-size:14px;line-height:1.35;opacity:.7;margin-top:4px;text-align:center;font-weight:400;letter-spacing:.01em;pointer-events:none;user-select:text;overflow-wrap:anywhere";
       this.promptOriginal = el;
     }
     const text = this.change.original.trim();

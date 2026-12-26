@@ -83,3 +83,7 @@ The MyMemory integration uses a dedicated cancellation-aware runtime port per ac
 Recheck remote eligibility at actual provider invocation (not just when constructing the fallback candidates), since the native attempt may consume time before the network fallback begins. Visibility changes cancel active draft work without altering the input; the visible tab revalidates the adapter and current draft before resuming.
 
 Native question translation shares the bounded native model lifecycle and in-memory LRU but uses a distinct EN→RU instance. Exact templates precede it, no model is created or downloaded on mount, and there is no remote question fallback or continuous polling. Unknown questions are translated once per visible source after user preparation; late outputs are discarded on source change/hiding/disable. Original English is retained and machine output is clearly marked. The 800 ms request bound and strict numeric-token check can reject valid but slow/reformatted output; real device memory/latency remains to be measured.
+
+## Comparative translator benchmark
+
+See [TRANSLATOR-BENCHMARK.md](TRANSLATOR-BENCHMARK.md) for the proposed provider-isolated benchmark, bilingual quality corpus, desktop/Android measurements, and user-facing recommendation profiles. No comparative results are claimed until the plan is executed.

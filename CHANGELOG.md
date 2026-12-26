@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Increase the inline English original question from 12 to 14 CSS px with a slightly larger line height, preserving the compact bilingual layout.
+- Document the proposed translator quality, latency and selection benchmark; no measured ranking or new benchmark UI is shipped yet.
+
 ## 0.9.0-beta.1 (2026-12-22)
 
 Первый публичный бета-релиз (`manifest.version: 0.9.0.201`) независимого локального MV3-расширения русской локализации для `https://krillion.io/` (Chrome Desktop, Firefox Desktop 140+, Firefox Android 142+, Zen).
