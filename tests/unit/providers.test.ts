@@ -139,5 +139,20 @@ describe("multi-provider translation adapters (Google, Yandex, DeepL, MyMemory, 
       signal(),
     );
     expect(res.text).toBe("Назовите глагол, оканчивающийся на «-ing»");
+
+    // Regression: curly quotes “snow” must be protected, while prepositions "at"/"from" and article "a" must NEVER be masked.
+    const snow = protectLatinPatterns("Name a country whose name contains at least 2 letters from the word “snow”.");
+    expect(snow.tokens).toEqual(["snow"]);
+    expect(snow.masked).toBe("Name a country whose name contains at least 2 letters from the word 99000.");
+    expect(
+      restoreLatinPatterns("Назовите страну, в названии которой содержится не менее 2 букв из слова 99000.", snow.tokens),
+    ).toBe("Назовите страну, в названии которой содержится не менее 2 букв из слова «snow».");
+
+    const vowel = protectLatinPatterns("Name a word starting with a vowel");
+    expect(vowel.tokens).toEqual([]);
+    expect(vowel.masked).toBe("Name a word starting with a vowel");
+
+    const letterQ = protectLatinPatterns("Name a country starting with Q");
+    expect(letterQ.tokens).toEqual(["Q"]);
   });
 });

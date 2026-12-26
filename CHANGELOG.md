@@ -100,3 +100,8 @@ This is a development candidate, not an announced or store-published release. Re
 - Reduce draft debounce to 70–100 ms and online provider timeout to 2.5 s for faster live responsiveness.
 - Redesign Popup (`entrypoints/popup/index.html`, `src/ui/settings.css`) into a compact `300px` layout with a live provider status badge, one-click offline Bergamot RU↔EN download button directly in Popup, and real-time `provider-health-check` diagnostics across all providers (`entrypoints/background.ts`, `src/ui/settings.ts`).
 
+### Wordplay protection fix (0.9.0-beta.4)
+
+- Fix `protectLatinPatterns` in `src/translation/providers.ts`: support typographic curly quotes (`“snow”`, `‘Q’`) so quoted English target words are never translated into Russian, and restrict unquoted letter matching to strictly single letters (eliminating false positives on English prepositions such as `contains at` / `letters from` and lowercase article `a`).
+
+
