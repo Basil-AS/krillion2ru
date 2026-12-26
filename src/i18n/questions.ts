@@ -155,6 +155,12 @@ const SIMPLE = new Map<string, QuestionTranslation>([
   ["name a type of cheese", { text: "Назовите сорт сыра", category: "food" }],
   ["name a spice or herb", { text: "Назовите специю или пряную траву", category: "food" }],
   ["name a dessert", { text: "Назовите десерт", category: "food" }],
+  ["name a food you'd grate (kinds of cheese count once)", { text: "Назовите продукт, который натирают на тёрке (все виды сыра считаются одним ответом)", category: "food" }],
+  ["name a food you would grate (kinds of cheese count once)", { text: "Назовите продукт, который натирают на тёрке (все виды сыра считаются одним ответом)", category: "food" }],
+  ["name a type of engineering", { text: "Назовите направление инженерного дела", category: "science" }],
+  ["name a branch of engineering", { text: "Назовите направление инженерного дела", category: "science" }],
+  ["name a field of engineering", { text: "Назовите направление инженерного дела", category: "science" }],
+  ["name an engineering discipline", { text: "Назовите направление инженерного дела", category: "science" }],
   ["name a chemical element", { text: "Назовите химический элемент", category: "science" }],
   ["name a planet", { text: "Назовите планету", category: "science" }],
   ["name a planet in the solar system", { text: "Назовите планету Солнечной системы", category: "science" }],
@@ -210,7 +216,7 @@ function translateFilmStem(stem: string): QuestionTranslation | null {
 export function translateQuestion(source: string): QuestionTranslation | null {
   if (typeof source !== "string" || source.length > 4096) return null;
   const trimmed = source.trim().replace(/\s+/gu, " ");
-  const normalized = trimmed.toLowerCase();
+  const normalized = trimmed.toLowerCase().replace(/’/gu, "'");
   if (!normalized) return null;
   const punctuation = /[.?!]$/.exec(normalized)?.[0] ?? "";
   const stem = punctuation ? normalized.slice(0, -1) : normalized;

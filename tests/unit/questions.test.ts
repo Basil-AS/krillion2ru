@@ -6,6 +6,19 @@ describe("complete question templates", () => {
     expect(translateQuestion("Name a country?")).toEqual({ text: "Назовите страну?", category: "country" });
     expect(translateQuestion("Name a movie")).toEqual({ text: "Назовите фильм", category: "film" });
   });
+  it("uses domain terminology and preserves the complete cheese-equivalence restriction", () => {
+    for (const prompt of ["Name a type of engineering", "Name a branch of engineering", "Name a field of engineering", "Name an engineering discipline"]) {
+      expect(translateQuestion(prompt)).toEqual({ text: "Назовите направление инженерного дела", category: "science" });
+    }
+    for (const prompt of ["Name a food you'd grate (kinds of cheese count once)", "Name a food you’d grate (kinds of cheese count once)", "Name a food you would grate (kinds of cheese count once)"]) {
+      expect(translateQuestion(prompt)).toEqual({
+        text: "Назовите продукт, который натирают на тёрке (все виды сыра считаются одним ответом)",
+        category: "food",
+      });
+    }
+    expect(translateQuestion("Name a type of engineering except mechanical")).toBeNull();
+    expect(translateQuestion("Name a food you'd grate (kinds of cheese count once) except carrots")).toBeNull();
+  });
   it("preserves reviewed exclusions and date restrictions", () => {
     expect(translateQuestion("Name a landlocked country")).toEqual({ text: "Назовите страну без выхода к морю", category: "country" });
     expect(translateQuestion("Name a film released before 1980")).toEqual({ text: "Назовите фильм, выпущенный до 1980 года", category: "film" });

@@ -189,6 +189,14 @@ test("live krillion.io split .ds-card + form.ds-dock layout works out of the box
     await page.locator(".ds-card .prompt").evaluate((el) => { el.textContent = "Name an English word starting with “wr”"; });
     await expect(page.locator(".ds-card .prompt")).toHaveText("Назовите английское слово, начинающееся на «wr»");
     await expect(partyOriginal).toHaveText("Name an English word starting with “wr”");
+    for (const [source, translated] of [
+      ["Name a type of engineering", "Назовите направление инженерного дела"],
+      ["Name a food you’d grate (kinds of cheese count once)", "Назовите продукт, который натирают на тёрке (все виды сыра считаются одним ответом)"],
+    ] as const) {
+      await page.locator(".ds-card .prompt").evaluate((el, text) => { el.textContent = text; }, source);
+      await expect(page.locator(".ds-card .prompt")).toHaveText(translated);
+      await expect(partyOriginal).toHaveText(source);
+    }
   } finally {
     await context.close();
   }

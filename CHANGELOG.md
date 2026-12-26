@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use reviewed Russian wording for engineering disciplines and grated foods, preserving the cheese-equivalence constraint and context category. Document the planned transliteration, configurable shortcuts, and opt-in multi-provider workflow (not yet implemented).
+
 - Fix English wordplay questions with typographic quotes and Latin letter sequences. Replace numeric machine-translation placeholders with validated alphabetic markers and bypass older cached question translations.
 
 - Show missing API credentials directly below the selected translator in popup and options; mask keys, keep other providers' settings intact, and save only after necessary host permissions are granted.
