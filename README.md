@@ -33,7 +33,7 @@
 
 | Магазин / Платформа | Пакет сборки | Автоматическая проверка CI | Статус деплоя | Установка сейчас |
 |---|---|---|---|---|
-| **GitHub Releases** | `*-chrome.zip`, `*-firefox.zip`, `*-sources.zip` + SBOM + `SHA256SUMS.txt` | Автопубликация по тегу (`release.yml`) | **Опубликовано (`v0.9.0-beta.3`)** | [Скачать с Releases](https://github.com/Basil-AS/krillion2ru/releases) |
+| **GitHub Releases** | `*-chrome.zip`, `*-firefox.zip`, `*-sources.zip` + SBOM + `SHA256SUMS.txt` | Автопубликация по тегу (`release.yml`) | **Опубликовано (`v0.9.0-beta.4`)** | [Скачать с Releases](https://github.com/Basil-AS/krillion2ru/releases) |
 | **Chrome Web Store** *(Chrome, Brave, Яндекс.Браузер)* | `*-chrome.zip` (MV3) | Playwright E2E (8 тестов), живой `krillion.io`, бюджеты, манифест | **На модерации** *(первичная заявка отправлена; автодеплой `store-publish.yml` готов)* | [Ручная установка Chrome](#chrome--chromium--brave--opera--edge) |
 | **Firefox Add-ons (AMO)** *(Desktop 140+, Android 142+, Zen)* | `*-firefox.zip` + `*-sources.zip` (MV3) | `web-ext lint` (0/0/0), Firefox 140/162 Desktop, Android 142/161 эмулятор API 35 | **На модерации** *(первичная заявка отправлена; ключи AMO подтверждены, `store-publish.yml` готов)* | [Ручная установка Firefox](#firefox-desktop-140--zen-browser) |
 | **Opera Add-ons** | `*-chrome.zip` (Chromium MV3) | Совместимый Chromium MV3 пакет | **Готово к подаче** *(в Opera также работает установка из CWS)* | [Ручная установка](#chrome--chromium--brave--opera--edge) |
