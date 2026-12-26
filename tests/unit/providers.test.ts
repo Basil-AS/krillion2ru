@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, type Settings } from "../../src/core/settings";
 import { translateQuestion } from "../../src/i18n/questions";
-import { createMemoryBackend } from "../../src/storage/idb";
+import { createMemoryBackend, putCachedTranslation } from "../../src/storage/idb";
 import {
   OnlineTranslationBroker,
   protectLatinPatterns,
@@ -101,6 +101,37 @@ describe("multi-provider translation adapters (Google, Yandex, DeepL, MyMemory, 
     expect(calls).toBe(2);
   });
 
+  it("rejects numeric interpretations, bypasses old cache entries and fails over to a valid translation", async () => {
+    const backend = createMemoryBackend();
+    const source = "Name a verb starting with “wr”";
+    await putCachedTranslation({
+      sourceLang: "en", targetLang: "ru", textNorm: source.toLowerCase(),
+      contextCategory: "general", providerId: "google",
+    }, "Назовите глагол, начинающийся с цифры «wr»", { backend });
+    const calls: string[] = [];
+    const fetchImpl = (async (url: string | URL | Request) => {
+      const parsed = new URL(String(url));
+      const q = parsed.searchParams.get("q") ?? "";
+      expect(q).toBe("Name a verb starting with [KRLATINA]");
+      calls.push(parsed.hostname);
+      if (parsed.hostname === "translate.googleapis.com") {
+        return new Response(JSON.stringify([[["Назовите глагол, начинающийся с цифры [KRLATINA]", q]]]));
+      }
+      return new Response(JSON.stringify({
+        responseStatus: 200, responseData: { translatedText: "Назовите глагол, начинающийся на [KRLATINA]" },
+      }));
+    }) as typeof fetch;
+    const broker = new OnlineTranslationBroker(
+      async () => ({ ...DEFAULT_SETTINGS, provider: "google" }), fetchImpl, backend,
+    );
+    const res = await broker.translate({ text: source, sourceLang: "en", targetLang: "ru" }, signal());
+    expect(res).toEqual({ text: "Назовите глагол, начинающийся на «wr»", provider: "mymemory", cached: false });
+    expect(calls).toEqual(["translate.googleapis.com", "api.mymemory.translated.net"]);
+    const cached = await broker.translate({ text: source, sourceLang: "en", targetLang: "ru" }, signal());
+    expect(cached).toEqual({ ...res, cached: true });
+    expect(calls).toHaveLength(2);
+  });
+
   it("preserves Latin letters and suffixes (-ing, Q, Z) in local templates and EN->RU online translation", async () => {
     expect(translateQuestion("Name a word ending in -ing")?.text).toBe(
       "Назовите английское слово, оканчивающееся на «-ing»",
@@ -114,17 +145,17 @@ describe("multi-provider translation adapters (Google, Yandex, DeepL, MyMemory, 
 
     const p1 = protectLatinPatterns("Name a verb ending in -ing");
     expect(p1.tokens).toEqual(["-ing"]);
-    expect(restoreLatinPatterns(`Назовите глагол, оканчивающийся на ${p1.masked.match(/99000/)?.[0]}`, p1.tokens)).toBe(
+    expect(restoreLatinPatterns(`Назовите глагол, оканчивающийся на ${p1.masked.match(/\[KRLATINA\]/)?.[0]}`, p1.tokens)).toBe(
       "Назовите глагол, оканчивающийся на «-ing»",
     );
 
     const backend = createMemoryBackend();
     const fetchImpl = (async (url: string | URL | Request) => {
       const q = new URL(String(url)).searchParams.get("q") ?? "";
-      expect(q).toContain("99000");
+      expect(q).toContain("[KRLATINA]");
       expect(q).not.toContain("-ing");
       return new Response(
-        JSON.stringify([[["Назовите глагол, оканчивающийся на 99000", q]]]),
+        JSON.stringify([[["Назовите глагол, оканчивающийся на [KRLATINA]", q]]]),
         { status: 200 },
       );
     }) as typeof fetch;
@@ -143,9 +174,9 @@ describe("multi-provider translation adapters (Google, Yandex, DeepL, MyMemory, 
     // Regression: curly quotes “snow” must be protected, while prepositions "at"/"from" and article "a" must NEVER be masked.
     const snow = protectLatinPatterns("Name a country whose name contains at least 2 letters from the word “snow”.");
     expect(snow.tokens).toEqual(["snow"]);
-    expect(snow.masked).toBe("Name a country whose name contains at least 2 letters from the word 99000.");
+    expect(snow.masked).toBe("Name a country whose name contains at least 2 letters from the word [KRLATINA].");
     expect(
-      restoreLatinPatterns("Назовите страну, в названии которой содержится не менее 2 букв из слова 99000.", snow.tokens),
+      restoreLatinPatterns("Назовите страну, в названии которой содержится не менее 2 букв из слова [KRLATINA].", snow.tokens),
     ).toBe("Назовите страну, в названии которой содержится не менее 2 букв из слова «snow».");
 
     const vowel = protectLatinPatterns("Name a word starting with a vowel");
@@ -154,5 +185,12 @@ describe("multi-provider translation adapters (Google, Yandex, DeepL, MyMemory, 
 
     const letterQ = protectLatinPatterns("Name a country starting with Q");
     expect(letterQ.tokens).toEqual(["Q"]);
+    expect(protectLatinPatterns("Name a word containing the letter a").tokens).toEqual(["a"]);
+    const quotedSuffix = protectLatinPatterns("Name a verb ending in “-ing”");
+    expect(quotedSuffix).toEqual({ masked: "Name a verb ending in [KRLATINA]", tokens: ["-ing"] });
+    expect(restoreLatinPatterns("Назовите слово, начинающееся с цифры [KRLATINA]", ["wr"])).toBeNull();
+    expect(restoreLatinPatterns("Назовите слово", ["wr"])).toBeNull();
+    expect(restoreLatinPatterns("Назовите слово [KRLATINA] [KRLATINA]", ["wr"])).toBeNull();
+    expect(restoreLatinPatterns("Назовите слово на [krlatina]", ["wr"])).toBe("Назовите слово на «wr»");
   });
 });

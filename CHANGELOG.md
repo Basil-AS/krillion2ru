@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix English wordplay questions with typographic quotes and Latin letter sequences. Replace numeric machine-translation placeholders with validated alphabetic markers and bypass older cached question translations.
+
 - Show missing API credentials directly below the selected translator in popup and options; mask keys, keep other providers' settings intact, and save only after necessary host permissions are granted.
 
 - Increase the inline English original question from 12 to 14 CSS px with a slightly larger line height, preserving the compact bilingual layout.

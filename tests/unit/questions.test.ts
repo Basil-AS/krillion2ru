@@ -17,6 +17,24 @@ describe("complete question templates", () => {
       text: "Назовите фильм с женщиной в главной роли (не менее 2,000 голосов на IMDb)", category: "film",
     });
   });
+  it("preserves Latin letter sequences across typographic quotes and wordplay variants", () => {
+    for (const token of ['"wr"', "“wr”", "‘wr’", "«wr»", "„wr“", "wr", "`wr`"]) {
+      expect(translateQuestion(`Name an English word starting with ${token}`)).toEqual({
+        text: "Назовите английское слово, начинающееся на «wr»",
+        category: "wordplay",
+        wordplay: true,
+      });
+    }
+    expect(translateQuestion("Name an English word that starts with the letters “WR”!")?.text)
+      .toBe("Назовите английское слово, начинающееся на «WR»!");
+    expect(translateQuestion("Name an English word ending in “-ing”")?.text)
+      .toBe("Назовите английское слово, оканчивающееся на «-ing»");
+    expect(translateQuestion("Name an English word containing ‘th’")?.text)
+      .toBe("Назовите английское слово, содержащее «th»");
+    expect(translateQuestion("Name an English word without the letters “wr”")?.text)
+      .toBe("Назовите английское слово, не содержащее «wr»");
+    expect(translateQuestion("Name an English word starting with “wr” and ending in “y”")).toBeNull();
+  });
   it("never drops an unknown restriction or English-specific requirement", () => {
     for (const prompt of [
       "Name a country outside Europe", "Name a language that doesn't end in -ish",

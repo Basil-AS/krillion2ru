@@ -72,7 +72,7 @@ export class OnlineTranslationClient {
     text: string,
     contextCategory = "general",
   ): Readonly<{ text: string; provider: string }> | null {
-    const key = JSON.stringify([sourceLang, targetLang, text.trim().toLowerCase(), contextCategory]);
+    const key = JSON.stringify([sourceLang, targetLang, sourceLang === "en" && targetLang === "ru" ? text.trim() : text.trim().toLowerCase(), contextCategory]);
     const entry = this.cache.get(key);
     if (!entry) return null;
     this.cache.delete(key);
@@ -94,7 +94,7 @@ export class OnlineTranslationClient {
     const gen = this.generation;
     const res = await callPort(sourceLang, targetLang, text, contextCategory, signal);
     if (res.text === null || signal.aborted || gen !== this.generation) return null;
-    const key = JSON.stringify([sourceLang, targetLang, text.trim().toLowerCase(), contextCategory]);
+    const key = JSON.stringify([sourceLang, targetLang, sourceLang === "en" && targetLang === "ru" ? text.trim() : text.trim().toLowerCase(), contextCategory]);
     this.cache.delete(key);
     this.cache.set(key, { text: res.text, provider: res.provider, expires: Date.now() + 600_000 });
     while (this.cache.size > 128) {

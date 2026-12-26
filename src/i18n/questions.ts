@@ -182,13 +182,13 @@ const IMDB_VOTES = /^(.*?) \((\d{1,3}(?:,\d{3})+|\d{1,9})\+ imdb votes\)$/;
 // Explicit English-language wordplay constraints: keep the English letter/suffix
 // requirement crystal clear and never transliterate Latin letters or endings (-ing, -ed, etc.).
 const WORD_STARTS =
-  /^name an?(?: english)? word (?:starting|beginning) with(?: the letter)? ["'«»]?(-?[a-z]{1,8}-?)["'«»]?$/i;
+  /^name an?(?: english)? word (?:starting|beginning|that starts|that begins) with(?: the letters?)? ["'«»“”„‟‘’`]?(-?[a-z]{1,8}-?)["'«»“”„‟‘’`]?$/i;
 const WORD_ENDS =
-  /^name an?(?: english)? word (?:ending|that ends) (?:in|with)(?: the(?: letters?| suffix))? ["'«»]?(-?[a-z]{1,8}-?)["'«»]?$/i;
+  /^name an?(?: english)? word (?:ending|that ends) (?:in|with)(?: the(?: letters?| suffix))? ["'«»“”„‟‘’`]?(-?[a-z]{1,8}-?)["'«»“”„‟‘’`]?$/i;
 const WORD_CONTAINS =
-  /^name an?(?: english)? word (?:containing|that contains|with)(?: the(?: letters?))? ["'«»]?(-?[a-z]{1,8}-?)["'«»]?$/i;
+  /^name an?(?: english)? word (?:containing|that contains|with)(?: the(?: letters?))? ["'«»“”„‟‘’`]?(-?[a-z]{1,8}-?)["'«»“”„‟‘’`]?$/i;
 const WORD_WITHOUT =
-  /^name an?(?: english)? word without(?: the(?: letter))? ["'«»]?([a-z]{1,4})["'«»]?$/i;
+  /^name an?(?: english)? word (?:without|that does not contain|not containing)(?: the letters?)? ["'«»“”„‟‘’`]?([a-z]{1,4})["'«»“”„‟‘’`]?$/i;
 const WORD_LENGTH = /^name an? (\d{1,2})-letter(?: english)? word$/i;
 
 function translateFilmStem(stem: string): QuestionTranslation | null {
@@ -258,7 +258,9 @@ export function translateQuestion(source: string): QuestionTranslation | null {
   wordMatch = WORD_WITHOUT.exec(rawStem);
   if (wordMatch?.[1]) {
     return {
-      text: `Назовите английское слово без буквы «${wordMatch[1]}»${punctuation}`,
+      text: wordMatch[1].length === 1
+        ? `Назовите английское слово без буквы «${wordMatch[1]}»${punctuation}`
+        : `Назовите английское слово, не содержащее «${wordMatch[1]}»${punctuation}`,
       category: "wordplay",
       wordplay: true,
     };

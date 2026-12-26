@@ -25,30 +25,39 @@ export type OnlineTranslateResponse = Readonly<{
 const MAX_TEXT_LENGTH = 1024;
 const PROVIDER_TIMEOUT_MS = 2500;
 
-const LATIN_PLACEHOLDER_BASE = 99000;
+// Digits cause MT engines to treat a protected English letter sequence as a number.
+// Use exclusively alphabetic placeholders; reject corrupt or missing markers instead.
+function latinMarker(index: number): string {
+  let suffix = "";
+  for (let n = index; n >= 0; n = Math.floor(n / 26) - 1) {
+    suffix = String.fromCharCode(65 + n % 26) + suffix;
+  }
+  return `[KRLATIN${suffix}]`;
+}
 
 export function protectLatinPatterns(source: string): { masked: string; tokens: string[] } {
   const tokens: string[] = [];
   const mask = (token: string): string => {
-    const id = LATIN_PLACEHOLDER_BASE + tokens.length;
+    const marker = latinMarker(tokens.length);
     tokens.push(token);
-    return String(id);
+    return marker;
   };
 
-  // 1. Hyphenated suffixes/prefixes like -ing, -ed, -tion, un-, re-
-  let masked = source.replace(/(?<![A-Za-z0-9])(-[A-Za-z]{1,10}|[A-Za-z]{1,10}-)(?![A-Za-z0-9])/g, (m) => mask(m));
-
-  // 2. Quoted Latin letters/words/suffixes in straight or curly quotes: "Q", “snow”, ‘-ing’, 'ed'
-  masked = masked.replace(
-    /["'«»`\u201c\u201d\u2018\u2019]([A-Za-z][A-Za-z-]{0,18}|-[A-Za-z]{1,12})["'«»`\u201c\u201d\u2018\u2019]/g,
+  // Quoted Latin literals first, so a quoted suffix is not masked twice.
+  let masked = source.replace(
+    /["'«»`\u201c\u201d\u2018\u2019\u201e\u201f]([A-Za-z][A-Za-z-]{0,18}|-[A-Za-z]{1,12})["'«»`\u201c\u201d\u2018\u2019\u201e\u201f]/g,
     (_m, inner: string) => mask(inner),
   );
 
-  // 3. Strictly single Latin letter after explicit letter qualifiers (never multi-letter prepositions like "at"/"from" or lowercase article "a")
+  // Bare hyphenated suffixes/prefixes like -ing, -ed, -tion, un-, re-
+  masked = masked.replace(/(?<![A-Za-z0-9])(-[A-Za-z]{1,10}|[A-Za-z]{1,10}-)(?![A-Za-z0-9])/g, (m) => mask(m));
+
+  // Strictly single Latin letters after explicit letter qualifiers.
+  // Never mask prepositions or the lowercase indefinite article "a".
   masked = masked.replace(
     /\b((?:the\s+)?letter|starts?\s+with(?:\s+the\s+letter)?|starting\s+with(?:\s+the\s+letter)?|begins?\s+with(?:\s+the\s+letter)?|beginning\s+with(?:\s+the\s+letter)?|ends?\s+(?:with|in)(?:\s+the\s+letter)?|ending\s+(?:with|in)(?:\s+the\s+letter)?|contains?\s+the\s+letter|containing\s+the\s+letter|without\s+the\s+letter|with\s+double)\s+([A-Za-z])\b(?!['’])/gi,
     (full, prefix: string, letter: string) => {
-      if (letter === "a") return full;
+      if (letter === "a" && !/\bletter$/iu.test(prefix)) return full;
       return `${prefix} ${mask(letter)}`;
     },
   );
@@ -56,17 +65,22 @@ export function protectLatinPatterns(source: string): { masked: string; tokens: 
   return { masked, tokens };
 }
 
-export function restoreLatinPatterns(translated: string, tokens: readonly string[]): string {
+export function restoreLatinPatterns(translated: string, tokens: readonly string[]): string | null {
   if (tokens.length === 0) return translated;
   let out = translated;
   for (let i = 0; i < tokens.length; i += 1) {
-    const placeholder = String(LATIN_PLACEHOLDER_BASE + i);
+    const marker = latinMarker(i);
     const token = tokens[i];
-    if (token !== undefined) {
-      out = out.replaceAll(placeholder, `«${token}»`);
-    }
+    if (token === undefined) return null;
+    const pattern = new RegExp(`\\[${marker.slice(1, -1)}\\]`, "giu");
+    const matches = [...out.matchAll(pattern)];
+    const match = matches[0];
+    if (matches.length !== 1 || !match || match.index === undefined) return null;
+    // A numeric label immediately before a Latin literal changes the actual constraint.
+    if (/(?:^|[^\p{L}])(?:цифр[а-яё]*|числ[а-яё]+)\s*["«“‘']?\s*$/iu.test(out.slice(0, match.index))) return null;
+    out = out.replace(pattern, `«${token}»`);
   }
-  return out;
+  return /\[KRLATIN[A-Z]+\]/iu.test(out) ? null : out;
 }
 
 function numericTokens(text: string): string[] {
@@ -319,8 +333,9 @@ export class OnlineTranslationBroker {
     const cacheKeyBase = {
       sourceLang,
       targetLang,
-      textNorm: text.toLowerCase(),
-      contextCategory,
+      textNorm: sourceLang === "en" && targetLang === "ru" ? text : text.toLowerCase(),
+      // Do not reuse question translations created with old numeric markers.
+      contextCategory: sourceLang === "en" && targetLang === "ru" ? `${contextCategory}:latin-v2` : contextCategory,
     };
 
     // Check L2 cache for any eligible provider first
