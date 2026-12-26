@@ -130,3 +130,29 @@ test("publishAmo uploads, polls validation, and submits version with sources.zip
     assert.equal(pollCount, 1);
   });
 });
+
+test("publishChrome accepts base64-encoded service account JSON", async () => {
+  await withTempArchives(async ({ zipPath }) => {
+    const fetcher = async (url) => {
+      const s = String(url);
+      if (s.includes("oauth2.googleapis.com")) {
+        return new Response(JSON.stringify({ access_token: "tok-b64", token_type: "Bearer" }), { status: 200 });
+      }
+      if (s.includes(":fetchStatus")) {
+        return new Response(JSON.stringify({ publishedItemRevisionStatus: { state: "PUBLISHED" } }), { status: 200 });
+      }
+      throw new Error(`unexpected url: ${s}`);
+    };
+    const res = await publishChrome({
+      env: {
+        CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON: Buffer.from(fakeServiceAccount, "utf8").toString("base64"),
+        CWS_PUBLISHER_ID: PUBLISHER_ID,
+        CWS_EXTENSION_ID: EXTENSION_ID,
+      },
+      zipPath,
+      dryRun: true,
+      fetcher,
+    });
+    assert.deepEqual(res, { store: "chrome", action: "dry-run", state: "READY" });
+  });
+});
