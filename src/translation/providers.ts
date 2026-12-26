@@ -26,7 +26,6 @@ const MAX_TEXT_LENGTH = 1024;
 const PROVIDER_TIMEOUT_MS = 2500;
 
 const LATIN_PLACEHOLDER_BASE = 99000;
-const SKIP_ARTICLES = new Set(["a", "an", "the", "in", "on", "of", "to", "or", "and"]);
 
 export function protectLatinPatterns(source: string): { masked: string; tokens: string[] } {
   const tokens: string[] = [];
@@ -37,17 +36,20 @@ export function protectLatinPatterns(source: string): { masked: string; tokens: 
   };
 
   // 1. Hyphenated suffixes/prefixes like -ing, -ed, -tion, un-, re-
-  let masked = source.replace(/(?<![A-Za-z])(-[A-Za-z]{1,10}|[A-Za-z]{1,10}-)(?![A-Za-z])/g, (m) => mask(m));
+  let masked = source.replace(/(?<![A-Za-z0-9])(-[A-Za-z]{1,10}|[A-Za-z]{1,10}-)(?![A-Za-z0-9])/g, (m) => mask(m));
 
-  // 2. Quoted Latin letters/substrings like "Q", 'ing', "-ed"
-  masked = masked.replace(/(["'«»`])([A-Za-z-]{1,10})\1/g, (_m, _q, inner: string) => mask(inner));
-
-  // 3. Explicit letter/ending qualifiers: "starting with Q", "ending in ing", "letter Z", "without the letter E"
+  // 2. Quoted Latin letters/words/suffixes in straight or curly quotes: "Q", “snow”, ‘-ing’, 'ed'
   masked = masked.replace(
-    /\b((?:the\s+)?letters?|starts?\s+with(?:\s+the\s+letter)?|starting\s+with(?:\s+the\s+letter)?|begins?\s+with(?:\s+the\s+letter)?|beginning\s+with(?:\s+the\s+letter)?|ends?\s+(?:with|in)(?:\s+the\s+(?:letter|suffix))?|ending\s+(?:with|in)(?:\s+the\s+(?:letter|suffix))?|contains?(?:\s+the\s+letter)?|containing(?:\s+the\s+letter)?|without\s+the\s+letter|with\s+double)\s+([A-Za-z]{1,6})\b/gi,
-    (full, prefix: string, target: string) => {
-      if (SKIP_ARTICLES.has(target.toLowerCase()) && target !== target.toUpperCase()) return full;
-      return `${prefix} ${mask(target)}`;
+    /["'«»`\u201c\u201d\u2018\u2019]([A-Za-z][A-Za-z-]{0,18}|-[A-Za-z]{1,12})["'«»`\u201c\u201d\u2018\u2019]/g,
+    (_m, inner: string) => mask(inner),
+  );
+
+  // 3. Strictly single Latin letter after explicit letter qualifiers (never multi-letter prepositions like "at"/"from" or lowercase article "a")
+  masked = masked.replace(
+    /\b((?:the\s+)?letter|starts?\s+with(?:\s+the\s+letter)?|starting\s+with(?:\s+the\s+letter)?|begins?\s+with(?:\s+the\s+letter)?|beginning\s+with(?:\s+the\s+letter)?|ends?\s+(?:with|in)(?:\s+the\s+letter)?|ending\s+(?:with|in)(?:\s+the\s+letter)?|contains?\s+the\s+letter|containing\s+the\s+letter|without\s+the\s+letter|with\s+double)\s+([A-Za-z])\b(?!['’])/gi,
+    (full, prefix: string, letter: string) => {
+      if (letter === "a") return full;
+      return `${prefix} ${mask(letter)}`;
     },
   );
 
