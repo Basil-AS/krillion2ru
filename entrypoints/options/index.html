@@ -44,32 +44,39 @@
             <option value="native">Только встроенный переводчик браузера</option>
           </select>
         </label>
-        <details>
-          <summary>API-ключи: Yandex Cloud, DeepL, LibreTranslate</summary>
-          <div class="card" style="margin-top:8px">
-            <label class="field">
-              <span>Yandex Cloud API Key</span>
-              <input id="yandex-api-key" type="password" autocomplete="off" placeholder="AQVN...">
-            </label>
-            <label class="field">
-              <span>Yandex Folder ID (опционально)</span>
-              <input id="yandex-folder-id" type="text" autocomplete="off" placeholder="b1g...">
-            </label>
-            <label class="field">
-              <span>DeepL Auth Key (Free ключ с :fx или Pro)</span>
-              <input id="deepl-api-key" type="password" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx">
-            </label>
-            <label class="field">
-              <span>LibreTranslate URL</span>
-              <input id="libre-url" type="url" autocomplete="off" placeholder="https://libretranslate.com/translate">
-            </label>
-            <label class="field">
-              <span>LibreTranslate API Key (опционально)</span>
-              <input id="libre-api-key" type="password" autocomplete="off">
-            </label>
-            <button id="save-provider-keys" class="primary" type="button">Сохранить ключи и запросить доступ</button>
+        <div id="provider-key-box" class="provider-key-box" hidden>
+          <button id="edit-provider-keys" type="button" aria-controls="provider-key-fields" aria-expanded="false" hidden>Изменить ключ</button>
+          <div id="provider-key-fields" class="provider-key-fields" hidden>
+            <div class="provider-key-group" data-provider-key-group="yandex" hidden>
+              <label class="field">
+                <span>Yandex Cloud API-ключ</span>
+                <input id="yandex-api-key" type="password" autocomplete="off" spellcheck="false" maxlength="256" placeholder="AQVN...">
+              </label>
+              <label class="field">
+                <span>Folder ID (необязательно)</span>
+                <input id="yandex-folder-id" type="text" autocomplete="off" spellcheck="false" maxlength="128">
+              </label>
+            </div>
+            <div class="provider-key-group" data-provider-key-group="deepl" hidden>
+              <label class="field">
+                <span>DeepL API-ключ (Free / Pro)</span>
+                <input id="deepl-api-key" type="password" autocomplete="off" spellcheck="false" maxlength="256">
+              </label>
+            </div>
+            <div class="provider-key-group" data-provider-key-group="libretranslate" hidden>
+              <label class="field">
+                <span>LibreTranslate URL</span>
+                <input id="libre-url" type="url" autocomplete="off" spellcheck="false" maxlength="256" placeholder="https://libretranslate.com/translate">
+              </label>
+              <label class="field">
+                <span>API-ключ (необязательно)</span>
+                <input id="libre-api-key" type="password" autocomplete="off" spellcheck="false" maxlength="256">
+              </label>
+            </div>
+            <button id="save-provider-keys" class="primary" type="button">Сохранить</button>
+            <small id="provider-key-status" role="status">Ключи хранятся локально.</small>
           </div>
-        </details>
+        </div>
       </section>
 
       <section class="card" aria-labelledby="sec-bergamot">
