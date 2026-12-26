@@ -75,18 +75,27 @@ export async function checkAmo(env, fetcher = fetch, now = Date.now()) {
     }, "AMO listing");
   await discard(response);
   if (response.status === 404) return { credentials: true, listing: "not-found" };
+  if (response.status === 403) return { credentials: true, listing: "pending-review-or-forbidden" };
   status(response, "AMO listing");
   // A public listing response alone does not establish update ownership.
   return { credentials: true, listing: "reachable" };
 }
 
-export async function checkChrome(env, fetcher = fetch, now = Date.now()) {
-  let service;
+function parseServiceAccountJson(raw) {
   try {
-    service = JSON.parse(required(env, "CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON", 65536));
+    return JSON.parse(raw);
   } catch {
+    try {
+      const decoded = Buffer.from(raw.replace(/\s+/g, ""), "base64").toString("utf8");
+      if (decoded.trim().startsWith("{")) return JSON.parse(decoded);
+    } catch { /* fall through */ }
     throw new PreflightError("CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON is missing or invalid");
   }
+}
+
+export async function checkChrome(env, fetcher = fetch, now = Date.now()) {
+  const raw = required(env, "CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON", 65536);
+  const service = parseServiceAccountJson(raw);
   if (!service || service.type !== "service_account" ||
       typeof service.client_email !== "string" || service.client_email.length > 320 ||
       !/^[^@\s]+@[^@\s]+$/.test(service.client_email) ||

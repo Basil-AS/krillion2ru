@@ -14,8 +14,8 @@
 <br>
 
 [![Скачать последний релиз](https://img.shields.io/badge/GitHub_Releases-Скачать_ZIP-24292f?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Basil-AS/krillion2ru/releases/latest)
-[![Chrome Web Store](https://img.shields.io/badge/Chrome_Web_Store-Готово_к_подаче-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](#статус-публикации-в-магазинах)
-[![Firefox Add-ons](https://img.shields.io/badge/Firefox_AMO_(Desktop_%2B_Android)-Готово_к_подаче-FF7139?style=for-the-badge&logo=firefox&logoColor=white)](#статус-публикации-в-магазинах)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome_Web_Store-На_модерации-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](#статус-публикации-в-магазинах)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox_AMO_(Desktop_%2B_Android)-На_модерации-FF7139?style=for-the-badge&logo=firefox&logoColor=white)](#статус-публикации-в-магазинах)
 <br>
 [![Opera Add-ons](https://img.shields.io/badge/Opera_Add--ons-Совместимо_(Chrome_ZIP)-FF1B2D?style=for-the-badge&logo=opera&logoColor=white)](#статус-публикации-в-магазинах)
 [![Edge Add-ons](https://img.shields.io/badge/Edge_Add--ons-Совместимо_(Chrome_ZIP)-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white)](#статус-публикации-в-магазинах)
@@ -34,8 +34,8 @@
 | Магазин / Платформа | Пакет сборки | Автоматическая проверка CI | Статус деплоя | Установка сейчас |
 |---|---|---|---|---|
 | **GitHub Releases** | `*-chrome.zip`, `*-firefox.zip`, `*-sources.zip` + SBOM + `SHA256SUMS.txt` | Автопубликация по тегу (`release.yml`) | **Опубликовано (`v0.9.0-beta.3`)** | [Скачать с Releases](https://github.com/Basil-AS/krillion2ru/releases) |
-| **Chrome Web Store** *(Chrome, Brave, Яндекс.Браузер)* | `*-chrome.zip` (MV3) | Playwright E2E (8 тестов), живой `krillion.io`, бюджеты, манифест | **Готово к первичной подаче** *(секреты настроены, ожидается первичная карточка)* | [Ручная установка Chrome](#chrome--chromium--brave--opera--edge) |
-| **Firefox Add-ons (AMO)** *(Desktop 140+, Android 142+, Zen)* | `*-firefox.zip` + `*-sources.zip` (MV3) | `web-ext lint` (0/0/0), Firefox 140/162 Desktop, Android 142/161 эмулятор API 35 | **Готово к первичной подаче** *(секреты настроены, ожидается первичная карточка)* | [Ручная установка Firefox](#firefox-desktop-140--zen-browser) |
+| **Chrome Web Store** *(Chrome, Brave, Яндекс.Браузер)* | `*-chrome.zip` (MV3) | Playwright E2E (8 тестов), живой `krillion.io`, бюджеты, манифест | **На модерации** *(первичная заявка отправлена; автодеплой `store-publish.yml` готов)* | [Ручная установка Chrome](#chrome--chromium--brave--opera--edge) |
+| **Firefox Add-ons (AMO)** *(Desktop 140+, Android 142+, Zen)* | `*-firefox.zip` + `*-sources.zip` (MV3) | `web-ext lint` (0/0/0), Firefox 140/162 Desktop, Android 142/161 эмулятор API 35 | **На модерации** *(первичная заявка отправлена; ключи AMO подтверждены, `store-publish.yml` готов)* | [Ручная установка Firefox](#firefox-desktop-140--zen-browser) |
 | **Opera Add-ons** | `*-chrome.zip` (Chromium MV3) | Совместимый Chromium MV3 пакет | **Готово к подаче** *(в Opera также работает установка из CWS)* | [Ручная установка](#chrome--chromium--brave--opera--edge) |
 | **Microsoft Edge Add-ons** | `*-chrome.zip` (Chromium MV3) | Совместимый Chromium MV3 пакет | **Готово к подаче** *(бесплатный стор, тот же ZIP)* | [Ручная установка](#chrome--chromium--brave--opera--edge) |
 | **Safari (macOS / iOS App Store)** | Требуется Xcode-обёртка (`safari-web-extension-converter`) | — | **В планах** *(требуется macOS + Apple Developer Program \$99/год)* | Не доступно |
