@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Increase the inline English original question from 12 to 14 CSS px with a slightly larger line height, preserving the compact bilingual layout.
+- Align the live answer translation strip with the actual native control row rather than the full-width dock; retain responsive wrapping and vertical separation.
 - Document the proposed translator quality, latency and selection benchmark; no measured ranking or new benchmark UI is shipped yet.
 
 ## 0.9.0-beta.1 (2026-12-22)

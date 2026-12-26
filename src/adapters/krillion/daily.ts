@@ -505,8 +505,45 @@ export class DailyLocalizer {
     const vw = view?.innerWidth ?? 540;
     const bottomPx = rect.height > 0 ? Math.max(12, Math.round(vh - rect.top + 10)) : 120;
     this.panel.style.bottom = `${bottomPx}px`;
-    const targetWidth = rect.width > 120 ? Math.min(Math.round(rect.width), vw - 20) : Math.min(540, vw - 20);
-    this.panel.style.width = `${Math.max(240, targetWidth)}px`;
+
+    // The form can span the whole viewport while the native controls are centered.
+    // Measure the visible row, not the outer form or a potentially full-width inner wrapper.
+    const controlRects = [surface.input, surface.submit]
+      .filter((element): element is HTMLInputElement | HTMLButtonElement => element !== null)
+      .map((element) => element.getBoundingClientRect())
+      .filter((bounds) => bounds.width > 0 && bounds.height > 0);
+    const rowRects = [...controlRects];
+    const inner = surface.dock.querySelector<HTMLElement>(".ds-dock-inner");
+    if (controlRects.length > 0 && inner && surface.input && surface.submit &&
+        inner.contains(surface.input) && inner.contains(surface.submit)) {
+      const rowTop = Math.min(...controlRects.map((bounds) => bounds.top));
+      const rowBottom = Math.max(...controlRects.map((bounds) => bounds.bottom));
+      const innerWidth = inner.getBoundingClientRect().width;
+      for (const child of inner.children) {
+        if (!(child instanceof HTMLElement) || !visible(child)) continue;
+        const bounds = child.getBoundingClientRect();
+        // Include adjacent native controls (e.g. the timer), not full-width progress rows.
+        if (bounds.width > 0 && bounds.height > 0 && bounds.width < innerWidth - 1 &&
+            bounds.top < rowBottom && bounds.bottom > rowTop) {
+          rowRects.push(bounds);
+        }
+      }
+    }
+
+    const fallbackWidth = Math.min(540, Math.max(1, vw - 20));
+    let left = (vw - fallbackWidth) / 2;
+    let right = left + fallbackWidth;
+    if (rowRects.length > 0) {
+      const rowLeft = Math.max(0, Math.min(...rowRects.map((bounds) => bounds.left)));
+      const rowRight = Math.min(vw, Math.max(...rowRects.map((bounds) => bounds.right)));
+      if (rowRight > rowLeft) {
+        left = rowLeft;
+        right = rowRight;
+      }
+    }
+    this.panel.style.left = `${left}px`;
+    this.panel.style.transform = "none";
+    this.panel.style.width = `${right - left}px`;
   }
 
   private ensurePanelMounted(surface: Surface): void {
@@ -583,6 +620,13 @@ export class DailyLocalizer {
       if (typeof ResizeObs === "function") {
         this.dockResizeObserver = new ResizeObs(reposition);
         this.dockResizeObserver.observe(surface.dock);
+        this.dockResizeObserver.observe(input);
+        this.dockResizeObserver.observe(submit);
+        const inner = surface.dock.querySelector(".ds-dock-inner");
+        if (inner) {
+          this.dockResizeObserver.observe(inner);
+          for (const child of inner.children) this.dockResizeObserver.observe(child);
+        }
       }
     }
     this.createPanel(surface);
