@@ -120,6 +120,9 @@ export async function publishChrome(options) {
     dryRun = false,
     fetcher = fetch,
     now = Date.now(),
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+    maxPollAttempts = 20,
+    pollIntervalMs = 3000,
   } = options;
 
   const publisherId = requiredEnv(env, "CWS_PUBLISHER_ID", 128);
@@ -155,6 +158,10 @@ export async function publishChrome(options) {
     return { store: "chrome", action: "dry-run", state: submittedState || "READY" };
   }
 
+  if (statusData?.lastAsyncUploadState === "IN_PROGRESS") {
+    throw new PublishError("Chrome item already has an upload in progress; refusing to overwrite");
+  }
+
   // 2. Upload tested ZIP artifact.
   const uploadRes = await safeFetch(
     fetcher,
@@ -172,8 +179,25 @@ export async function publishChrome(options) {
   );
   if (uploadRes.status !== 200) throw new PublishError(`Chrome upload: HTTP ${uploadRes.status}`);
   const uploadData = await readJsonSafe(uploadRes, "Chrome upload");
-  const uploadState = uploadData?.uploadState ?? "UNKNOWN";
-  if (uploadState !== "SUCCEEDED" && uploadState !== "IN_PROGRESS") {
+  let uploadState = uploadData?.uploadState ?? "UNKNOWN";
+  for (let attempt = 0; uploadState === "IN_PROGRESS" && attempt < maxPollAttempts; attempt += 1) {
+    await sleep(pollIntervalMs);
+    const pollRes = await safeFetch(
+      fetcher,
+      `${CWS_API_BASE}${publisherId}/items/${itemId}:fetchStatus`,
+      { method: "GET", headers: authHeaders },
+      "Chrome upload status",
+      15_000,
+    );
+    if (pollRes.status !== 200) throw new PublishError(`Chrome upload status: HTTP ${pollRes.status}`);
+    const pollData = await readJsonSafe(pollRes, "Chrome upload status");
+    uploadState = pollData?.lastAsyncUploadState ?? "UNKNOWN";
+    if (pollData?.submittedItemRevisionStatus?.state === "PENDING_REVIEW") {
+      throw new PublishError("Chrome item entered PENDING_REVIEW during upload; refusing to publish");
+    }
+  }
+  if (uploadState === "IN_PROGRESS") throw new PublishError("Chrome upload validation timed out");
+  if (uploadState !== "SUCCEEDED") {
     throw new PublishError(`Chrome upload did not succeed (state: ${uploadState})`);
   }
 
@@ -293,10 +317,9 @@ export async function publishAmo(options) {
   if (!processed) throw new PublishError("AMO upload validation timed out");
   if (!valid) throw new PublishError("AMO automated validation reported errors");
 
-  // 4. Create new version with reviewer-readable source archive and Desktop + Android compatibility.
+  // 4. Create a version with sources; AMO complex fields require separate JSON requests.
   const versionForm = new FormData();
   versionForm.set("upload", uuid);
-  versionForm.set("compatibility", JSON.stringify(["firefox", "android"]));
   versionForm.set("source", new Blob([sourcesBytes], { type: "application/zip" }), basename(sourcesPath));
 
   const versionRes = await safeFetch(
@@ -309,7 +332,30 @@ export async function publishAmo(options) {
   if (versionRes.status !== 201 && versionRes.status !== 200) {
     throw new PublishError(`AMO create version: HTTP ${versionRes.status}`);
   }
-  const versionData = await readJsonSafe(versionRes, "AMO create version");
+  const versionData = await readJsonSafe(versionRes, "AMO create version (check existing version before retrying)");
+  const versionId = versionData?.id;
+  if (!Number.isSafeInteger(versionId) || versionId <= 0) {
+    throw new PublishError("AMO version created without usable ID; inspect existing version before retrying");
+  }
+  const compatRes = await safeFetch(
+    fetcher,
+    `${AMO_API_BASE}addons/addon/${encodeURIComponent(addonId)}/versions/${versionId}/`,
+    {
+      method: "PATCH",
+      headers: { ...authHeader(), "Content-Type": "application/json" },
+      body: JSON.stringify({ compatibility: ["firefox", "android"] }),
+    },
+    "AMO compatibility update (version created; inspect before retrying)",
+    30_000,
+  );
+  if (compatRes.status !== 200) {
+    throw new PublishError(`AMO compatibility update: HTTP ${compatRes.status}; inspect created version before retrying`);
+  }
+  const compatData = await readJsonSafe(compatRes, "AMO compatibility update (version created; inspect before retrying)");
+  const compat = compatData?.compatibility;
+  if (!compat || !compat.firefox || !compat.android) {
+    throw new PublishError("AMO compatibility update did not confirm Desktop and Android; inspect created version before retrying");
+  }
   return {
     store: "firefox",
     action: "submitted-for-review",

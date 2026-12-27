@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Wait for terminal Chrome Web Store upload validation before reporting an uploaded draft or submitting for review. Create AMO versions with source archives, then update and verify desktop/Android compatibility separately; inspect any partially created version before retrying.
+
 ## 0.9.0-beta.6 (2026-12-27)
 
 Предварительный релиз (`manifest.version: 0.9.0.206`): полная переработка дизайн-системы Popup и Options, glassmorphic-панель перевода в игре, локализация всех оставшихся экранов и усиление безопасности релизного CI.
