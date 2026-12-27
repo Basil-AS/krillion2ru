@@ -7,8 +7,9 @@ import { translateQuestion } from "../../i18n/questions";
 import { classifyKrillionRoute } from "./registry";
 
 const PARTY_ROOT = ".pf-root";
-const PARTY_EXCLUDED =
-  ".pf-name, .pf-chat-list, .pf-timer, .ds-time-digits, .pf-room .c, .pf-room .h, .ds-card .prompt, input, textarea, [contenteditable], [data-kr2-daily], [data-kr2-prompt-orig], [data-kr2-review]";
+const PARTY_PRIVATE =
+  ".pf-name, .pf-chat-list, .pf-timer, .ds-time-digits, .pf-room .c, .pf-room .h, .ds-card .prompt, [contenteditable], [data-kr2-daily], [data-kr2-prompt-orig], [data-kr2-review]";
+const PARTY_EXCLUDED = `${PARTY_PRIVATE}, input, textarea`;
 
 const PARTY_LABELS = new Map<string, string>([
   ["puffer party", "Вечеринка Puffer"],
@@ -55,9 +56,39 @@ const PARTY_LABELS = new Map<string, string>([
   ["scores", "Счёт"],
   ["spectating", "Режим зрителя"],
   ["get ready", "Приготовьтесь"],
+  ["room settings", "Настройки комнаты"],
+  ["lives", "Жизни"],
+  ["min. turn", "Мин. время хода"],
+  ["seats", "Места"],
+  ["heart cap", "Макс. жизней"],
+  ["points / heart", "Очки за жизнь"],
+  ["room", "Комната"],
+  ["private", "Приватная"],
+  ["public", "Публичная"],
+  ["wake the puffer", "Разбудить фугу"],
+  ["wake the puffer ▼", "РАЗБУДИТЬ ФУГУ ▼"],
+  ["auto-join", "Автовход"],
+  ["invite", "Пригласить"],
+  ["chat", "Чат"],
+  ["turn chat off", "Выключить чат"],
+  ["turn chat on", "Включить чат"],
+  ["send", "Отправить"],
 ]);
 
 type TextChange = Readonly<{ original: string; translated: string }>;
+type PartyAttribute = "placeholder" | "aria-label";
+
+const CHAT_PLACEHOLDERS = new Map([
+  ["say something…", "Напишите сообщение…"],
+  ["say something...", "Напишите сообщение…"],
+  ["say something", "Напишите сообщение…"],
+]);
+
+export function translatePartyAttribute(source: string, attribute: PartyAttribute): string {
+  const lower = source.trim().toLowerCase();
+  if (attribute === "placeholder") return CHAT_PLACEHOLDERS.get(lower) ?? source;
+  return PARTY_LABELS.get(lower) ?? source;
+}
 
 export function translatePartyText(source: string): string {
   if (typeof source !== "string" || source.length > 512) return source;
@@ -95,6 +126,8 @@ export function translatePartyText(source: string): string {
 
 export class PartyLocalizer {
   private readonly changes = new Map<Text, TextChange>();
+  private readonly placeholderChanges = new Map<Element, TextChange>();
+  private readonly ariaChanges = new Map<Element, TextChange>();
   private enabled = false;
   private observer?: MutationObserver;
   private queued = false;
@@ -109,7 +142,7 @@ export class PartyLocalizer {
     if (this.enabled) return;
     this.enabled = true;
     this.observer = new MutationObserver(() => this.schedule());
-    this.observer.observe(this.doc, { childList: true, subtree: true, characterData: true });
+    this.observer.observe(this.doc, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "aria-label"] });
     this.refresh();
   }
 
@@ -134,7 +167,19 @@ export class PartyLocalizer {
       return;
     }
     const eligible = new Set<Text>();
+    const eligiblePlaceholders = new Set<Element>();
+    const eligibleAria = new Set<Element>();
     for (const root of roots) {
+      for (const el of root.querySelectorAll("input[placeholder], textarea[placeholder]")) {
+        if (el.closest(PARTY_PRIVATE)) continue;
+        eligiblePlaceholders.add(el);
+        this.localizeAttribute(el, "placeholder", this.placeholderChanges);
+      }
+      for (const el of root.querySelectorAll('button[aria-label], [role="button"][aria-label]')) {
+        if (el.closest(PARTY_PRIVATE)) continue;
+        eligibleAria.add(el);
+        this.localizeAttribute(el, "aria-label", this.ariaChanges);
+      }
       const walker = this.doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const text = node as Text;
@@ -155,6 +200,30 @@ export class PartyLocalizer {
     for (const [node, change] of this.changes) {
       if (!eligible.has(node)) this.restoreNode(node, change);
     }
+    for (const [el, change] of this.placeholderChanges) {
+      if (!eligiblePlaceholders.has(el)) this.restoreAttribute(el, "placeholder", change, this.placeholderChanges);
+    }
+    for (const [el, change] of this.ariaChanges) {
+      if (!eligibleAria.has(el)) this.restoreAttribute(el, "aria-label", change, this.ariaChanges);
+    }
+  }
+
+  private localizeAttribute(el: Element, attribute: PartyAttribute, changes: Map<Element, TextChange>): void {
+    const current = el.getAttribute(attribute);
+    const existing = changes.get(el);
+    if (existing?.translated === current) return;
+    if (existing) this.restoreAttribute(el, attribute, existing, changes);
+    const original = el.getAttribute(attribute);
+    if (original === null) return;
+    const translated = translatePartyAttribute(original, attribute);
+    if (translated === original) return;
+    changes.set(el, { original, translated });
+    el.setAttribute(attribute, translated);
+  }
+
+  private restoreAttribute(el: Element, attribute: PartyAttribute, change: TextChange, changes: Map<Element, TextChange>): void {
+    changes.delete(el);
+    if (el.getAttribute(attribute) === change.translated) el.setAttribute(attribute, change.original);
   }
 
   private restoreNode(node: Text, change: TextChange): void {
@@ -166,6 +235,8 @@ export class PartyLocalizer {
     for (const [node, change] of this.changes) {
       this.restoreNode(node, change);
     }
+    for (const [el, change] of this.placeholderChanges) this.restoreAttribute(el, "placeholder", change, this.placeholderChanges);
+    for (const [el, change] of this.ariaChanges) this.restoreAttribute(el, "aria-label", change, this.ariaChanges);
   }
 
   stop(): void {

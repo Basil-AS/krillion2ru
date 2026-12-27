@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { translateNavigationLabel } from "../../src/i18n/navigation";
+import { translateMenuLabel, translateNavigationLabel } from "../../src/i18n/navigation";
 
 describe("exact navigation catalog", () => {
   it("localizes known navigation", () => {
     expect(translateNavigationLabel("Daily Dive")).toBe("Ежедневная игра");
     expect(translateNavigationLabel("Settings")).toBe("Настройки");
     expect(translateNavigationLabel("Archive")).toBe("Архив");
+  });
+  it("localizes exact uppercase menu labels and separate card descriptions only in menu scope", () => {
+    expect(translateMenuLabel("THEMED PACKS")).toBe("Тематические наборы");
+    expect(translateMenuLabel("MERCH")).toBe("Мерч");
+    expect(translateMenuLabel("Tees, sweats & caps")).toBe("Футболки, свитшоты и кепки");
+    expect(translateMenuLabel("TRY CHAINLE")).toBe("Попробовать Chainle");
+    expect(translateMenuLabel("settings")).toBe("Настройки");
+    expect(translateNavigationLabel("settings")).toBe("settings");
+    expect(translateMenuLabel("Unrelated content")).toBe("Unrelated content");
   });
   it("preserves surrounding whitespace", () => {
     expect(translateNavigationLabel("  Settings\n")).toBe("  Настройки\n");

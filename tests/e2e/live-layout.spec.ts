@@ -191,6 +191,7 @@ test("live krillion.io split .ds-card + form.ds-dock layout works out of the box
     await expect(partyOriginal).toHaveText("Name an English word starting with “wr”");
     for (const [source, translated] of [
       ["Name an animal whose name starts with P", "Назовите животное, название которого начинается на букву «P»"],
+      ["Name a present-day nationality that ends in -ian (like Canadian)", "Назовите современную национальность, английское название которой оканчивается на «-ian» (например, Canadian)"],
       ["Name a type of engineering", "Назовите направление инженерного дела"],
       ["Name a food you’d grate (kinds of cheese count once)", "Назовите продукт, который натирают на тёрке (все виды сыра считаются одним ответом)"],
     ] as const) {

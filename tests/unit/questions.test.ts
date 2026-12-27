@@ -30,6 +30,17 @@ describe("complete question templates", () => {
       text: "Назовите фильм с женщиной в главной роли (не менее 2,000 голосов на IMDb)", category: "film",
     });
   });
+  it("preserves a nationality suffix and its original English example", () => {
+    expect(translateQuestion("Name a present-day nationality that ends in -ian (like Canadian)")).toEqual({
+      text: "Назовите современную национальность, английское название которой оканчивается на «-ian» (например, Canadian)",
+      category: "language",
+      wordplay: true,
+    });
+    expect(translateQuestion("Name a nationality ending with the suffix “-an” (for example, South African).")?.text)
+      .toBe("Назовите национальность, английское название которой оканчивается на «-an» (например, South African).");
+    expect(translateQuestion("Name a present-day nationality that ends in -ian (like Canadian) except American")).toBeNull();
+    expect(translateQuestion("Name a nationality that ends in Europe")).toBeNull();
+  });
   it("preserves explicit name constraints in known entity categories without treating letters as digits", () => {
     expect(translateQuestion("Name an animal whose name starts with P")).toEqual({
       text: "Назовите животное, название которого начинается на букву «P»",

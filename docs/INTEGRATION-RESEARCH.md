@@ -84,3 +84,12 @@ Unknown visible English questions can now receive a separate native-browser ENâ†
 - **Hydration & React safety**: Running DOM localization before Next.js hydration completes triggers React error `#418`. Deferring initial localization until `window.load` + hydration settle and mounting the live-site `[data-kr2-daily]` panel onto `document.body` (`position: fixed`) eliminates hydration errors (`pageerror: []`) and prevents reconciler conflicts inside React-managed `form.ds-dock`.
 - **Puffer Party boundary**: `.pf-door` lobby inputs (nickname `maxlength="16"`, room code `maxlength="4"`) are explicitly excluded from `DailyLocalizer`; active round `.ds-card` + `form.ds-dock` reuse the same gameplay adapter contract. The Party text walker excludes the extension-owned `[data-kr2-prompt-orig]` in addition to the native active prompt; the English original must not be retranslated. Synthetic regression coverage added in `tests/e2e/live-layout.spec.ts`.
 
+
+
+### Party room settings and chat chrome (2026-12-27)
+
+- Source category: user-visible screenshot evidence of the official room settings and chat panels, not a live DOM capture. Only static UI semantics are recorded; no private room information, player identifiers, chat content, image or raw data is retained.
+- Visible room controls: Room settings, lives, minimum turn time, seats, heart cap, points per heart, room visibility, wake/start, auto-join and invite. Numeric values and controls belong to the site; translate exact text labels only, not values or actions.
+- Visible chat controls: Chat, Players, Turn chat off/on, Send and the message input placeholder. Localize exact chrome text and known placeholder/accessible labels reversibly; never read, replace, send or store message values.
+- System notices in the chat log are not yet structurally distinguished from player messages in verified DOM evidence. Keep the entire chat log excluded until an authorized DOM inspection confirms a safe semantic discriminator. Do not infer system status from arbitrary message text. No private room navigation or join performed.
+- Status: visible wording confirmed by supplied images; exact DOM structure not independently verified. Synthetic Party fixtures cover reversible static label/attribute translation, untouched user-generated chat, input values, code, names, time and numeric controls. Native behavior and actual room rendering still require manual acceptance.

@@ -197,6 +197,26 @@ const WORD_WITHOUT =
   /^name an?(?: english)? word (?:without|that does not contain|not containing)(?: the letters?)? ["'«»“”„‟‘’`]?([a-z]{1,4})["'«»“”„‟‘’`]?$/i;
 const WORD_LENGTH = /^name an? (\d{1,2})-letter(?: english)? word$/i;
 
+// Preserve both the English suffix and the supplied example in nationality prompts.
+const NATIONALITY_ENDS =
+  /^name a(?: (present[- ]day|modern|current))? nationality (?:that ends|ending|whose name ends) (?:in|with)( the suffix)? (["'«»“”„‟‘’`])?(-?[a-z]{1,12})(["'«»“”„‟‘’`])?(?: \((?:like|e\.g\.,?|for example,) ([a-z]+(?:[ -][a-z]+){0,3})\))?$/i;
+
+function translateNationalitySuffix(source: string, punctuation: string): QuestionTranslation | null {
+  const match = NATIONALITY_ENDS.exec(source);
+  if (!match) return null;
+  const suffix = match[4];
+  if (!suffix || Boolean(match[3]) !== Boolean(match[5])) return null;
+  if (!suffix.startsWith("-") && !match[2] && !match[3]) return null;
+  const qualifier = match[1] ? "современную " : "";
+  const example = match[6] ? ` (например, ${match[6]})` : "";
+  return {
+    text: `Назовите ${qualifier}национальность, английское название которой оканчивается на «${suffix}»${example}${punctuation}`,
+    category: "language",
+    wordplay: true,
+  };
+}
+
+
 // Names of known entity types have a different grammatical subject than English words.
 // Match the complete explicit name constraint; never interpret an unquoted ordinary
 // multi-letter word (such as "vowel") as a literal unless the question says letters.
@@ -289,6 +309,9 @@ export function translateQuestion(source: string): QuestionTranslation | null {
     }
     return null;
   }
+
+  const nationality = translateNationalitySuffix(rawStem, punctuation);
+  if (nationality) return nationality;
 
   const entityName = translateEntityNameConstraint(rawStem, punctuation);
   if (entityName) return entityName;

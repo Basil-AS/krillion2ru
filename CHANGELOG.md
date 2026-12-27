@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Preserve the original English example and suffix in nationality wordplay questions.
+- Localize Party room settings and chat chrome (not chat content or system notices without verified markup), including reversible placeholder and accessible-label translation.
+- Improve localized site-menu typography and translate exact multi-part navigation cards without changing native controls or links.
+
 - Translate explicit letter constraints on known entity names locally (animals, places, titles and other categories), preserving Latin case and never interpreting a letter as a digit.
 
 - Use reviewed Russian wording for engineering disciplines and grated foods, preserving the cheese-equivalence constraint and context category. Document the planned transliteration, configurable shortcuts, and opt-in multi-provider workflow (not yet implemented).
