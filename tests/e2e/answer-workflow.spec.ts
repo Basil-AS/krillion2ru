@@ -98,15 +98,22 @@ test("a failing online translator switches to the reserve without losing or subm
     await page.bringToFront();
     const input = page.locator(".ds-input");
     const panel = page.locator("[data-kr2-daily]");
-    const preview = panel.getByRole("button", { name: "MyMemory: backup translation" });
+    const preview = panel.locator("[data-kr2-preview]");
+    // The content script hydrates settings asynchronously. Wait for its trusted
+    // input listeners before typing; a pre-hydration draft is intentionally ignored.
+    await expect(panel.locator("[data-kr2-answer-mode]")).toHaveText("Перевод");
     await input.fill("пример перевода");
-    await expect(preview).toBeVisible();
-    await expect(preview).toHaveAttribute("title", "Резервный переводчик: Google → MyMemory");
-    await expect(input).toHaveValue("пример перевода");
-    expect(await worker.evaluate(() => (globalThis as Scope).calls)).toEqual([
+    await expect.poll(() => worker.evaluate(() => (globalThis as Scope).calls)).toEqual([
       "translate.googleapis.com", "google-aborted", "api.mymemory.translated.net",
     ]);
+    await expect(preview).toBeVisible();
+    await expect(preview).toHaveText("MyMemory: backup translation");
+    await expect(preview).toHaveAttribute("title", "Резервный переводчик: Google → MyMemory");
+    await expect(input).toHaveValue("пример перевода");
     await input.fill("пример проверки");
+    await expect.poll(() => worker.evaluate(() => (globalThis as Scope).calls)).toEqual([
+      "translate.googleapis.com", "google-aborted", "api.mymemory.translated.net", "api.mymemory.translated.net",
+    ]);
     await expect(preview).toBeVisible();
     await expect(input).toHaveValue("пример проверки");
     expect(await worker.evaluate(() => (globalThis as Scope).calls)).toEqual([
