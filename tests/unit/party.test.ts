@@ -47,6 +47,10 @@ describe("route registry and Puffer Party translation", () => {
 
   it("translates known Puffer Party labels, round indicators, and prompts", () => {
     expect(translatePartyText("Puffer Party")).toBe("Вечеринка Puffer");
+    expect(translatePartyText("pass the puffer · don't let it pop on you")).toBe(
+      "передавай фугу · не дай ей лопнуть у тебя",
+    );
+    expect(translatePartyText("GOT IT")).toBe("Понятно");
     expect(translatePartyText("Waiting for host")).toBe("Ожидание ведущего");
     expect(translatePartyText("Round 2 of 5")).toBe("Раунд 2 из 5");
     expect(translatePartyText("Name a Pixar movie")).toBe("Назовите мультфильм Pixar");

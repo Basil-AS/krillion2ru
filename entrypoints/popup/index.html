@@ -69,26 +69,29 @@
           <span id="popup-bergamot-status">Офлайн-модели: проверка…</span>
           <button id="popup-bergamot-download" type="button">Скачать офлайн-модели (RU↔EN)</button>
         </div>
+        <div class="popup-grid popup-selects">
+          <label class="field">
+            <span>Вопросы</span>
+            <select id="display-mode" disabled>
+              <option value="bilingual">RU + EN</option>
+              <option value="ru">Только RU</option>
+              <option value="original">Оригинал</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Режим ответа</span>
+            <select id="answer-mode" disabled>
+              <option value="auto">Авто</option><option value="translate">Перевод</option>
+              <option value="transliterate">Транслит</option><option value="original">Оригинал</option>
+            </select>
+          </label>
+        </div>
         <label class="field">
-          <span>Отображение вопросов</span>
-          <select id="display-mode" disabled>
-            <option value="bilingual">Русский + мелкий оригинал (EN)</option>
-            <option value="ru">Только русский</option>
-            <option value="original">Только оригинал (EN)</option>
-          </select>
-        </label>
-        <label class="field">Режим ответа
-          <select id="answer-mode" disabled>
-            <option value="auto">Авто</option><option value="translate">Перевод</option>
-            <option value="transliterate">Транслитерация</option><option value="original">Без преобразования</option>
-          </select>
-        </label>
-        <label class="field">Стратегия перевода
+          <span>Стратегия перевода</span>
           <select id="provider-strategy" disabled>
             <option value="fallback">Один / резервный</option><option value="compare">Параллельное сравнение</option>
           </select>
         </label>
-        <small>При сбое — следующий доступный сервис; автовозврат к основному после паузы.</small>
         <div id="compare-settings" hidden>
           <small>Введённый ответ будет передан каждому выбранному онлайн-сервису. Не более двух.</small>
           <label class="field">Переводчик 1

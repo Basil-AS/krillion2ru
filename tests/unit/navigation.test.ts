@@ -4,6 +4,10 @@ import { translateMenuLabel, translateNavigationLabel } from "../../src/i18n/nav
 describe("exact navigation catalog", () => {
   it("localizes known navigation", () => {
     expect(translateNavigationLabel("Daily Dive")).toBe("Ежедневная игра");
+    expect(translateNavigationLabel("THE DAILY DIVE")).toBe("ЕЖЕДНЕВНЫЙ ЗАПЛЫВ");
+    expect(translateNavigationLabel("7 prompts · 25 seconds each · rarer answers sink deeper")).toBe(
+      "7 вопросов · по 25 секунд · редкие ответы погружаются глубже",
+    );
     expect(translateNavigationLabel("Settings")).toBe("Настройки");
     expect(translateNavigationLabel("Archive")).toBe("Архив");
   });

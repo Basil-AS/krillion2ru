@@ -13,6 +13,8 @@ const PARTY_EXCLUDED = `${PARTY_PRIVATE}, input, textarea`;
 
 const PARTY_LABELS = new Map<string, string>([
   ["puffer party", "Вечеринка Puffer"],
+  ["pass the puffer · don't let it pop on you", "передавай фугу · не дай ей лопнуть у тебя"],
+  ["got it", "Понятно"],
   ["who's playing", "Кто играет"],
   ["how to play", "Как играть"],
   ["your name", "Ваше имя"],

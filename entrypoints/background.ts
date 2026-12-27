@@ -50,6 +50,12 @@ export default defineBackground(() => {
 
   void getSettings().then((settings) => updateBadge(settings.enabled), () => {});
 
+  browser.runtime.onInstalled.addListener((details) => {
+    if (details.reason === "update") {
+      void clearTranslationCache().catch(() => {});
+    }
+  });
+
   // Losing permission or turning the feature off aborts active HTTP work.
   browser.permissions.onRemoved.addListener(() => {
     broker.revoke();

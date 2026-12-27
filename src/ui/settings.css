@@ -260,6 +260,12 @@ body.popup button {
   border-radius: 6px;
 }
 
+body.popup .popup-selects > label.field,
+body.popup .popup-selects select {
+  min-width: 0;
+  width: 100%;
+}
+
 body.popup .popup-offline-box {
   display: grid;
   gap: 4px;

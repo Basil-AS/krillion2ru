@@ -32,6 +32,14 @@ type Surface = Readonly<{
   submit: HTMLButtonElement | null;
 }>;
 type PromptChange = Readonly<{ node: Text; original: string; translated: string }>;
+type PlaceholderChange = Readonly<{ input: HTMLInputElement; original: string; translated: string }>;
+
+const INPUT_PLACEHOLDERS = new Map<string, string>([
+  ["type one answer…", "введите ответ…"],
+  ["type one answer...", "введите ответ…"],
+  ["type your answer…", "введите ответ…"],
+  ["type your answer...", "введите ответ…"],
+]);
 
 function visible(element: HTMLElement): boolean {
   if (!element.isConnected || element.closest(BLOCKED) || !element.getClientRects().length) return false;
@@ -204,6 +212,7 @@ export class DailyLocalizer {
   private sequence = 0;
   private round = 0;
   private lastSessionKey = "";
+  private placeholderChange?: PlaceholderChange;
 
   constructor(private readonly doc: Document) {}
 
@@ -550,6 +559,7 @@ export class DailyLocalizer {
       }
     }
 
+    this.syncInputPlaceholder(surface);
     if (this.displayMode !== "original") {
       this.verdict.localizeWithin(surface.card);
       const root = surface.card.closest(".ds-root");
@@ -1057,6 +1067,31 @@ export class DailyLocalizer {
     }
   }
 
+  private syncInputPlaceholder(surface: Surface): void {
+    const input = surface.input;
+    if (!input || this.displayMode === "original") {
+      this.restoreInputPlaceholder();
+      return;
+    }
+    if (this.placeholderChange?.input === input && input.placeholder === this.placeholderChange.translated) {
+      return;
+    }
+    this.restoreInputPlaceholder();
+    const original = input.placeholder;
+    const translated = INPUT_PLACEHOLDERS.get(original.trim().toLowerCase());
+    if (!translated || translated === original) return;
+    this.placeholderChange = { input, original, translated };
+    input.placeholder = translated;
+  }
+
+  private restoreInputPlaceholder(): void {
+    const change = this.placeholderChange;
+    this.placeholderChange = undefined;
+    if (change && change.input.placeholder === change.translated) {
+      change.input.placeholder = change.original;
+    }
+  }
+
   private restorePrompt(): void {
     const change = this.change;
     this.change = undefined;
@@ -1070,6 +1105,7 @@ export class DailyLocalizer {
     this.dockResizeObserver?.disconnect();
     this.dockResizeObserver = undefined;
     this.restorePrompt();
+    this.restoreInputPlaceholder();
     this.promptOriginal?.remove();
     this.promptOriginal = undefined;
     this.verdict.restoreAll();
