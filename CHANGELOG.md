@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-- Wait for terminal Chrome Web Store upload validation before reporting an uploaded draft or submitting for review. Create AMO versions with source archives, then update and verify desktop/Android compatibility separately; inspect any partially created version before retrying.
+## 0.9.0-beta.7 (2026-12-27)
+
+Консолидированный предварительный релиз (`manifest.version: 0.9.0.207`): усиленный контракт публикации в магазины (CWS API v2 + AMO v5), финальные доработки доступности WCAG 2.2 AA и актуальные закреплённые GitHub Actions v7.
+
+- **Доступность (WCAG 2.2 AA / `ui-ux-pro-max`)**: атомарные объявления статус-бейджа (`role="status" aria-atomic="true"`), защита компактных бейджей от переполнения на узких экранах и `scroll-padding-block: 16px` для гарантированной видимости фокуса.
+- **Контракт публикации в магазины (`scripts/store-publish.mjs`)**: ожидание терминального статуса асинхронной загрузки в Chrome Web Store v2, раздельная загрузка исходников и проверка совместимости Desktop/Android в AMO v5, защита от конкурирующих операций (19/19 релизных тестов).
+- **Инфраструктура CI/CD**: обновлены и закреплены по SHA `actions/checkout` v7.0.1, `actions/setup-node` v7.2.0 и `actions/upload-artifact` v7.0.2; `actionlint` (0 ошибок), `zizmor --offline` (0 находок), `shellcheck` (0 предупреждений).
 
 ## 0.9.0-beta.6 (2026-12-27)
 
