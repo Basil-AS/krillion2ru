@@ -26,6 +26,7 @@
 - Preserve the English original in Puffer Party by excluding the extension-owned original line from the lobby/HUD translator.
 - Align the live answer translation strip with the actual native control row rather than the full-width dock; retain responsive wrapping and vertical separation.
 - Document the proposed translator quality, latency and selection benchmark; no measured provider ranking is claimed.
+- Wait for terminal Chrome Web Store upload validation before reporting an uploaded draft or submitting for review. Create AMO versions with source archives, then update and verify desktop/Android compatibility separately; inspect any partially created version before retrying.
 
 ## 0.9.0-beta.1 (2026-12-22)
 
