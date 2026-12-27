@@ -1,7 +1,7 @@
 import { translateMenuLabel, translateNavigationAriaLabel, translateNavigationLabel } from "../../i18n/navigation";
 
-const ROOT = 'nav, [role="navigation"], #site-menu, .ds-intro-inner, .ds-hud, .ds-dock, .ds-card';
-const CONTROL = 'a[href], button, [role="link"], [role="button"], .ds-hud .label, .ds-prompt-count, .ds-card .rnd, .ds-card .hint, .ds-tagline, #site-menu h2, #site-menu p';
+const ROOT = 'nav, [role="navigation"], #site-menu, .ds-intro-inner, .ds-tagline, .ds-subline, .ds-hud, .ds-dock, .ds-card';
+const CONTROL = 'a[href], button, [role="link"], [role="button"], .ds-hud .label, .ds-prompt-count, .ds-card .rnd, .ds-card .hint, .ds-tagline, .ds-subline, #site-menu h2, #site-menu p';
 // Only localized site-menu text receives Cyrillic-friendly typography. Do not
 // alter dimensions, controls, icons, native colors or untranslated elements.
 const MENU_TEXT_STYLE = [
@@ -194,7 +194,8 @@ export class NavigationLocalizer {
     if (!root.closest(EXCLUDED) && root.hasAttribute("aria-label")) {
       eligibleAria.add(root);
     }
-    for (const control of root.querySelectorAll(CONTROL)) {
+    const controls = root.matches(CONTROL) ? [root, ...root.querySelectorAll(CONTROL)] : [...root.querySelectorAll(CONTROL)];
+    for (const control of controls) {
       const inMenu = !!control.closest("#site-menu");
       if (control.closest(EXCLUDED) || (!inMenu && control.querySelector(CONTROL))) continue;
       if (control.hasAttribute("aria-label")) eligibleAria.add(control);
