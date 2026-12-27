@@ -3,6 +3,7 @@
 Release preparation only; no tag, store submission or claim of publication. The feature PR targets develop. Start release/0.9.0-beta.5 from reviewed, integrated develop after required checks, then bump package.json and changelog, verify manifest mapping (0.9.0.205), build the release archives from the immutable commit, review and merge into master. Follow CI-CD.md; prerelease tags produce GitHub prereleases only.
 
 ## Proposed release notes
+- Automatic runtime provider failover with per-service deadlines and cooldowns, visible reserve source and automatic return to the primary on a later request.
 - Native-game-compatible Russian answer workflow with Auto, Translate, readable ASCII transliteration and Original.
 - Configurable keyboard controls and touch-accessible manual choice; no autonomous submit.
 - Opt-in comparison of selected online providers with an available local engine; deduplicated variants, elapsed time, conservative automatic policy.

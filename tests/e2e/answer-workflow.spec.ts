@@ -61,3 +61,57 @@ test("answer modes, shortcuts, manual comparison and native submission", async (
     expect(new Set(calls)).toEqual(new Set(["translate.googleapis.com","api.mymemory.translated.net"]));
   } finally { await context.close(); }
 });
+
+test("a failing online translator switches to the reserve without losing or submitting the draft", async () => {
+  const context = await chromium.launchPersistentContext("", {
+    channel: "chromium", headless: true,
+    args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`,
+      "--host-resolver-rules=MAP translate.googleapis.com ~NOTFOUND,MAP api.mymemory.translated.net ~NOTFOUND"],
+  });
+  try {
+    await context.route("https://krillion.io/**", (route) => route.fulfill({ contentType: "text/html", body: fixture }));
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
+    await worker.evaluate(async () => {
+      const scope = globalThis as Scope;
+      scope.calls = [];
+      scope.fetch = async (input, init) => {
+        const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+        scope.calls.push(url.hostname);
+        if (url.hostname === "translate.googleapis.com") {
+          return new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              scope.calls.push("google-aborted");
+              reject(new DOMException("Aborted", "AbortError"));
+            }, { once: true });
+          });
+        }
+        if (url.hostname !== "api.mymemory.translated.net") throw Error("Unexpected request");
+        return Response.json({ responseStatus: 200, responseData: { translatedText: "backup translation" } });
+      };
+      await scope.chrome.storage.local.set({ "krillion2ru.settings.v1": {
+        schemaVersion: 1, enabled: true, experimentalDaily: true, exactNativeHandoff: true,
+        autoTranslateOnline: true, provider: "google", answerMode: "translate", providerStrategy: "fallback",
+      } });
+    });
+    const page = await context.newPage();
+    await page.goto("https://krillion.io/lexicon?game=1");
+    await page.bringToFront();
+    const input = page.locator(".ds-input");
+    const panel = page.locator("[data-kr2-daily]");
+    const preview = panel.getByRole("button", { name: "MyMemory: backup translation" });
+    await input.fill("пример перевода");
+    await expect(preview).toBeVisible();
+    await expect(preview).toHaveAttribute("title", "Резервный переводчик: Google → MyMemory");
+    await expect(input).toHaveValue("пример перевода");
+    expect(await worker.evaluate(() => (globalThis as Scope).calls)).toEqual([
+      "translate.googleapis.com", "google-aborted", "api.mymemory.translated.net",
+    ]);
+    await input.fill("пример проверки");
+    await expect(preview).toBeVisible();
+    await expect(input).toHaveValue("пример проверки");
+    expect(await worker.evaluate(() => (globalThis as Scope).calls)).toEqual([
+      "translate.googleapis.com", "google-aborted", "api.mymemory.translated.net", "api.mymemory.translated.net",
+    ]);
+    await expect(page.locator(".ds-dive-btn")).not.toHaveAttribute("data-count", /.+/);
+  } finally { await context.close(); }
+});

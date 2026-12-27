@@ -24,7 +24,24 @@ export type OnlineTranslateResponse = Readonly<{
 }>;
 
 const MAX_TEXT_LENGTH = 1024;
-const PROVIDER_TIMEOUT_MS = 2500;
+const PROVIDER_TIMEOUT_MS = 2500; // Isolated benchmark only.
+const RUNTIME_BUDGET_MS = 1800;
+const RUNTIME_ATTEMPT_MS = 850;
+type FailureReason = "timeout" | "network" | "rate-limit" | "credentials" | "quota" | "unavailable" | "invalid-response";
+type ProviderHealth = Readonly<{ reason: FailureReason; until: number; failures: number }>;
+type ProviderAttempt = Readonly<{ text: string | null; reason: FailureReason; retryAfterMs?: number }>;
+
+function responseFailure(response: Response): Pick<ProviderAttempt, "reason" | "retryAfterMs"> {
+  const status = response.status;
+  const reason: FailureReason = status === 429 ? "rate-limit" :
+    status === 401 || status === 403 ? "credentials" :
+    status === 402 || status === 456 ? "quota" : "unavailable";
+  const raw = response.headers.get("Retry-After");
+  const seconds = raw !== null && /^\d+$/u.test(raw) ? Number(raw) * 1000 : NaN;
+  const delay = Number.isFinite(seconds) ? seconds : raw ? Date.parse(raw) - Date.now() : NaN;
+  return { reason, ...(Number.isFinite(delay) ? { retryAfterMs: Math.max(0, Math.min(300_000, delay)) } : {}) };
+}
+
 
 // Digits cause MT engines to treat a protected English letter sequence as a number.
 // Use exclusively alphabetic placeholders; reject corrupt or missing markers instead.
@@ -303,8 +320,87 @@ export function providerDisplayName(id: string): string {
 }
 
 export class OnlineTranslationBroker {
-  private readonly activeComparisons = new Set<string>();
-  private readonly cooldownUntil = new Map<string, number>();
+  private readonly activeAttempts = new Map<OnlineProvider, number>();
+  private readonly health = new Map<OnlineProvider, ProviderHealth>();
+  private healthGeneration = 0;
+  private readonly lastSuccess = new Map<string, OnlineProvider>();
+
+  // Only runtime state: no text, credentials, URLs or provider response bodies.
+  status(settings: Settings): Readonly<{ preferred: OnlineProvider | null; next: OnlineProvider | null; active: OnlineProvider | null; failures: readonly { provider: OnlineProvider; reason: FailureReason; retryInMs: number }[] }> {
+    const order = resolveOnlineProviderOrder(settings);
+    const now = Date.now();
+    const available = (id: OnlineProvider) => (this.health.get(id)?.until ?? 0) <= now;
+    const last = this.lastSuccess.get("ru-en") ?? this.lastSuccess.get("en-ru");
+    return {
+      preferred: order[0] ?? null,
+      next: order.find(available) ?? null,
+      active: last && order.includes(last) && available(last) ? last : null,
+      failures: [...this.health].filter(([id, state]) => order.includes(id) && state.until > now)
+        .map(([provider, state]) => ({ provider, reason: state.reason, retryInMs: state.until - now })),
+    };
+  }
+
+  resetHealth(): void {
+    this.healthGeneration += 1;
+    this.health.clear();
+    this.lastSuccess.clear();
+  }
+
+  private failed(id: OnlineProvider, result: ProviderAttempt, generation: number): void {
+    if (generation !== this.healthGeneration) return;
+    const failures = (this.health.get(id)?.failures ?? 0) + 1;
+    const base = result.reason === "credentials" || result.reason === "quota" ? 300_000 :
+      result.reason === "rate-limit" ? 60_000 : 15_000;
+    const pause = Math.min(300_000, Math.max(base * 2 ** Math.min(failures - 1, 4), result.retryAfterMs ?? 0));
+    this.health.set(id, { reason: result.reason, until: Date.now() + pause, failures });
+  }
+
+  private attempt(
+    id: OnlineProvider,
+    signal: AbortSignal,
+    milliseconds: number,
+    run: (signal: AbortSignal, fetcher: typeof fetch) => Promise<string | null>,
+  ): Promise<ProviderAttempt> {
+    if (signal.aborted) return Promise.resolve({ text: null, reason: "network" });
+    this.activeAttempts.set(id, (this.activeAttempts.get(id) ?? 0) + 1);
+    const controller = new AbortController();
+    return new Promise((resolve) => {
+      let finished = false;
+      let failure: Pick<ProviderAttempt, "reason" | "retryAfterMs"> = { reason: "invalid-response" };
+      const finish = (result: ProviderAttempt) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+        resolve(result);
+      };
+      const cancel = () => {
+        finish({ text: null, reason: "network" });
+        controller.abort();
+      };
+      const timer = setTimeout(() => {
+        finish({ text: null, reason: "timeout" });
+        controller.abort();
+      }, milliseconds);
+      signal.addEventListener("abort", cancel, { once: true });
+      const fetcher: typeof fetch = async (input, init) => {
+        const response = await this.fetchImpl(input, init);
+        if (!response.ok) failure = responseFailure(response);
+        return response;
+      };
+      // The slot stays busy until the actual asynchronous operation settles,
+      // even if an adapter ignores abort. A late value cannot win the race.
+      void Promise.resolve().then(() => controller.signal.aborted ? null : run(controller.signal, fetcher)).then(
+        (text) => finish({ text, ...failure }),
+        () => finish({ text: null, reason: "network" }),
+      ).finally(() => {
+        const count = (this.activeAttempts.get(id) ?? 1) - 1;
+        if (count <= 0) this.activeAttempts.delete(id);
+        else this.activeAttempts.set(id, count);
+      });
+      if (signal.aborted) cancel();
+    });
+  }
 
   constructor(
     private readonly getSettings: () => Promise<Settings>,
@@ -326,6 +422,8 @@ export class OnlineTranslationBroker {
       return { text: null, provider: "", cached: false };
     }
 
+    const start = performance.now();
+    const generation = this.healthGeneration;
     const settings = await this.getSettings();
     if (!settings.enabled || (!settings.autoTranslateOnline && !settings.remoteMyMemory) || signal.aborted) {
       return { text: null, provider: "", cached: false };
@@ -360,7 +458,7 @@ export class OnlineTranslationBroker {
         { ...cacheKeyBase, providerId },
         { backend: this.backend },
       ).catch(() => null);
-      if (hit !== null && !signal.aborted) {
+      if (hit !== null && !signal.aborted && generation === this.healthGeneration) {
         return { text: hit, provider: providerId, cached: true };
       }
     }
@@ -371,77 +469,46 @@ export class OnlineTranslationBroker {
         : { masked: text, tokens: [] as string[] };
     const queryText = protectedInput.masked;
 
-    const now = Date.now();
-    for (const providerId of providers) {
-      if (signal.aborted) break;
-      const blockedUntil = this.cooldownUntil.get(providerId) ?? 0;
-      if (!benchmark && blockedUntil > now) continue;
-
-      if (comparison && this.activeComparisons.has(providerId)) continue;
-      if (comparison) this.activeComparisons.add(providerId);
-      const deadline = AbortSignal.any([signal, AbortSignal.timeout(comparison && !benchmark ? 800 : PROVIDER_TIMEOUT_MS)]);
-      let candidate: string | null = null;
-      try {
-        if (providerId === "google") {
-          candidate = await translateWithGoogle(queryText, sourceLang, targetLang, deadline, this.fetchImpl);
-        } else if (providerId === "mymemory") {
-          candidate = await translateWithMyMemory(queryText, sourceLang, targetLang, deadline, this.fetchImpl);
-        } else if (providerId === "yandex") {
-          candidate = await translateWithYandex(
-            queryText,
-            sourceLang,
-            targetLang,
-            settings.yandexApiKey,
-            settings.yandexFolderId,
-            deadline,
-            this.fetchImpl,
-          );
-        } else if (providerId === "deepl") {
-          candidate = await translateWithDeepL(
-            queryText,
-            sourceLang,
-            targetLang,
-            settings.deeplApiKey,
-            deadline,
-            this.fetchImpl,
-            questionContext || undefined,
-          );
-        } else if (providerId === "libretranslate") {
-          candidate = await translateWithLibreTranslate(
-            queryText,
-            sourceLang,
-            targetLang,
-            settings.libreUrl,
-            settings.libreApiKey,
-            deadline,
-            this.fetchImpl,
-          );
+    const budget = benchmark ? PROVIDER_TIMEOUT_MS : Math.max(1, Math.min(
+      comparison ? 700 : RUNTIME_BUDGET_MS,
+      typeof msg.budgetMs === "number" && Number.isFinite(msg.budgetMs) ? Math.floor(msg.budgetMs) : RUNTIME_BUDGET_MS,
+    ));
+    const deadline = start + budget;
+    const available = (id: OnlineProvider) =>
+      (benchmark || (this.health.get(id)?.until ?? 0) <= Date.now()) &&
+      (this.activeAttempts.get(id) ?? 0) < (comparison ? 1 : 2);
+    const candidates = providers.filter(available);
+    for (const [index, providerId] of candidates.entries()) {
+      if (signal.aborted || generation !== this.healthGeneration) break;
+      if (!available(providerId)) continue;
+      const remaining = Math.floor(deadline - performance.now());
+      if (remaining <= 0) break;
+      const eligibleCount = candidates.slice(index).filter(available).length;
+      const slice = Math.max(1, Math.min(benchmark ? PROVIDER_TIMEOUT_MS : RUNTIME_ATTEMPT_MS,
+        Math.floor(remaining / Math.max(1, eligibleCount))));
+      const result = await this.attempt(providerId, signal, slice, (attemptSignal, fetcher) => {
+        switch (providerId) {
+          case "google": return translateWithGoogle(queryText, sourceLang, targetLang, attemptSignal, fetcher);
+          case "mymemory": return translateWithMyMemory(queryText, sourceLang, targetLang, attemptSignal, fetcher);
+          case "yandex": return translateWithYandex(queryText, sourceLang, targetLang, settings.yandexApiKey, settings.yandexFolderId, attemptSignal, fetcher);
+          case "deepl": return translateWithDeepL(queryText, sourceLang, targetLang, settings.deeplApiKey, attemptSignal, fetcher, questionContext || undefined);
+          case "libretranslate": return translateWithLibreTranslate(queryText, sourceLang, targetLang, settings.libreUrl, settings.libreApiKey, attemptSignal, fetcher);
         }
-      } catch {
-        candidate = null;
-      } finally {
-        if (comparison) this.activeComparisons.delete(providerId);
-      }
-
-      if (signal.aborted || deadline.aborted) {
-        if (comparison || signal.aborted) return { text: null, provider: "", cached: false };
-        continue;
-      }
-
-      const restored = candidate !== null ? restoreLatinPatterns(candidate, protectedInput.tokens) : null;
+      });
+      if (signal.aborted || generation !== this.healthGeneration) break;
+      const restored = result.text !== null ? restoreLatinPatterns(result.text, protectedInput.tokens) : null;
       const valid = sanitizeTranslationOutput(text, restored, sourceLang, targetLang);
       if (valid !== null) {
-        if (!benchmark) this.cooldownUntil.delete(providerId);
+        if (!benchmark) {
+          this.health.delete(providerId);
+          this.lastSuccess.set(`${sourceLang}-${targetLang}`, providerId);
+        }
         if (!benchmark && !(providerId === "deepl" && questionContext)) void putCachedTranslation(
-          { ...cacheKeyBase, providerId },
-          valid,
-          { backend: this.backend },
+          { ...cacheKeyBase, providerId }, valid, { backend: this.backend },
         ).catch(() => {});
         return { text: valid, provider: providerId, cached: false };
       }
-
-      // Brief 15-second cooldown on failed/rate-limited provider so failover stays snappy.
-      if (!benchmark) this.cooldownUntil.set(providerId, Date.now() + 15_000);
+      if (!benchmark) this.failed(providerId, result, generation);
     }
 
     return { text: null, provider: "", cached: false };

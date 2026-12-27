@@ -16,6 +16,7 @@ function callPort(
   signal: AbortSignal,
   compareProvider?: OnlineProvider,
   questionContext?: string,
+  budgetMs?: number,
 ): Promise<OnlineTranslateResponse> {
   if (signal.aborted || !text.trim() || text.length > 1024) {
     return Promise.resolve({ text: null, provider: "", cached: false });
@@ -55,7 +56,7 @@ function callPort(
       if (signal.aborted) finish({ text: null, provider: "", cached: false });
       else {
         try {
-          port.postMessage({ sourceLang, targetLang, text, contextCategory, compareProvider, questionContext });
+          port.postMessage({ sourceLang, targetLang, text, contextCategory, compareProvider, questionContext, budgetMs });
         } catch {
           finish({ text: null, provider: "", cached: false });
         }
@@ -92,12 +93,13 @@ export class OnlineTranslationClient {
     contextCategory: string,
     signal: AbortSignal,
     questionContext?: string,
+    budgetMs?: number,
   ): Promise<Readonly<{ text: string; provider: string }> | null> {
     if (signal.aborted || !text.trim()) return null;
     const hit = questionContext ? null : this.cached(sourceLang, targetLang, text, contextCategory);
     if (hit) return hit;
     const gen = this.generation;
-    const res = await callPort(sourceLang, targetLang, text, contextCategory, signal, undefined, questionContext);
+    const res = await callPort(sourceLang, targetLang, text, contextCategory, signal, undefined, questionContext, budgetMs);
     if (res.text === null || signal.aborted || gen !== this.generation) return null;
     if (questionContext) return { text: res.text, provider: res.provider };
     const key = JSON.stringify([sourceLang, targetLang, sourceLang === "en" && targetLang === "ru" ? text.trim() : text.trim().toLowerCase(), contextCategory]);
@@ -116,7 +118,7 @@ export class OnlineTranslationClient {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(800)]);
     const results = await Promise.all([...new Set(providers)].slice(0, 2).map(async (provider): Promise<MeasuredTranslation | null> => {
       const start = performance.now();
-      const result = await callPort("ru", "en", text, category, deadline, provider, questionContext);
+      const result = await callPort("ru", "en", text, category, deadline, provider, questionContext, 700);
       return result.text && result.provider === provider
         ? { text: result.text, provider, elapsedMs: performance.now() - start } : null;
     }));

@@ -10,7 +10,7 @@ import { TranslationFailover } from "../../translation/failover";
 import { MYMEMORY_ID } from "../../translation/mymemory";
 import { NativeAnswerTranslator } from "../../translation/native";
 import { OnlineTranslationClient } from "../../translation/online-client";
-import { providerDisplayName } from "../../translation/providers";
+import { providerDisplayName, resolveOnlineProviderOrder } from "../../translation/providers";
 import { QuestionPreviewController } from "../../translation/question-preview";
 import { RemoteAnswerTranslator } from "../../translation/remote-client";
 import { classifyKrillionRoute, isPlayableGameRoute, routeSessionKey } from "./registry";
@@ -160,11 +160,12 @@ export class DailyLocalizer {
     ready: () => this.bergamotEnabled && !this.doc.hidden,
     translate: (request, signal) => this.bergamot.translate("ru-en", request.text, this.category, signal),
   }, {
-    id: ONLINE_MULTI_ID, privacy: "remote",
+    id: ONLINE_MULTI_ID, privacy: "remote", managesHealth: true, budgetWeight: 3,
     ready: () => this.onlineEnabled && !this.doc.hidden,
-    translate: async (request, signal) => {
+    translate: async (request, signal, budgetMs) => {
       if (!this.canOnlineAnswer(request.text)) return null;
-      const res = await this.online.translate("ru", "en", request.text, this.category, signal, this.questionContext());
+      const res = await this.online.translate("ru", "en", request.text, this.category, signal, this.questionContext(), Math.max(1, budgetMs - 100));
+      if (signal.aborted) return null;
       this.lastOnlineProvider = res?.provider ?? "";
       return res?.text ?? null;
     },
@@ -932,8 +933,9 @@ export class DailyLocalizer {
       }
       const allowedRemote = new Set<string>();
       if (this.canOnlineAnswer(ticket.draft)) allowedRemote.add(ONLINE_MULTI_ID);
-      if (this.canRemote(ticket.draft)) allowedRemote.add(MYMEMORY_ID);
-      void this.failover.translate({ text: ticket.draft, question }, ticket.signal, allowedRemote).then((result) => {
+      // The online broker already includes MyMemory; do not retry the same service twice.
+      if (!allowedRemote.has(ONLINE_MULTI_ID) && this.canRemote(ticket.draft)) allowedRemote.add(MYMEMORY_ID);
+      void this.failover.translate({ text: ticket.draft, question }, ticket.signal, allowedRemote, allowedRemote.has(ONLINE_MULTI_ID) ? 1800 : 800).then((result) => {
         if (this.state.finishTranslation(ticket, result === null
           ? { kind: "unavailable" } : { kind: "ready", equivalent: result.text })) {
           this.machineProvider = result?.provider === ONLINE_MULTI_ID
@@ -967,8 +969,15 @@ export class DailyLocalizer {
       show(this.modeButton, !!this.active?.input?.value || this.answerMode !== "auto");
     }
     if (this.preview.textContent !== label) this.preview.textContent = label;
-    show(this.status, !!message);
-    if (this.status.textContent !== message) this.status.textContent = message;
+    const onlineOrder = resolveOnlineProviderOrder(this.workflow);
+    const primary = onlineOrder[0];
+    const reserve = this.machinePreview && this.workflow.providerStrategy !== "compare" && primary &&
+      this.machineProvider && this.machineProvider !== primary &&
+      onlineOrder.some((id) => id === this.machineProvider);
+    this.preview.title = reserve ? `Резервный переводчик: ${providerDisplayName(primary)} → ${providerDisplayName(this.machineProvider)}` : "";
+    const status = message || (reserve && equivalent !== null ? "Резерв" : "");
+    show(this.status, !!status);
+    if (this.status.textContent !== status) this.status.textContent = status;
     if (this.candidatesBox) {
       const key = JSON.stringify([candidates.map((c) => [c.equivalent, c.label]), equivalent]);
       if (this.candidatesBox.dataset.kr2Key !== key) {

@@ -87,3 +87,12 @@ Native question translation shares the bounded native model lifecycle and in-mem
 ## Comparative translator benchmark
 
 See [TRANSLATOR-BENCHMARK.md](TRANSLATOR-BENCHMARK.md) for the proposed provider-isolated benchmark, bilingual quality corpus, desktop/Android measurements, and user-facing recommendation profiles. No comparative results are claimed until the plan is executed.
+
+
+## Runtime multi-provider recovery (beta.5)
+
+For online answer translation in fallback mode, the outer cascade shares a total target deadline of 1800 ms (excluding input coalescing), and passes its allocated time to the online broker with a 100 ms messaging margin. Local-only answer translation and parallel comparison retain the 800 ms budget. The broker shares its remaining deadline across available online providers, caps individual runtime attempts at 850 ms, and aborts a failed attempt before advancing. Cache hits remain immediate; a late response cannot replace a result or the original draft. Unknown-question online translation uses the same broker with its own 1800 ms target.
+
+The broker quarantines individual services for 15 seconds on timeout, network or invalid response, 60 seconds on HTTP 429, and 5 minutes on rejected credentials or quota; repeated failures increase the pause up to five minutes, respecting Retry-After within that cap. The next fresh request after the cooldown can use the configured primary again; network probes are not scheduled in the background. Settings/permission changes clear runtime health. Aborted drafts do not count as provider failures. No changes to the chosen provider, added permissions, or new destinations; comparison only uses its selected providers. A fallback result identifies its actual source, and the settings health display reports the reserve when known. All-provider failure leaves native gameplay usable.
+
+These are timeout targets and synthetic fault tests, not measured provider network latency or game acceptance results. The historical design above describes the earlier dedicated MyMemory and native implementations.

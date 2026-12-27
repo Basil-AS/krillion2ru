@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, type Settings } from "../../src/core/settings";
 import { translateQuestion } from "../../src/i18n/questions";
 import { createMemoryBackend, putCachedTranslation } from "../../src/storage/idb";
@@ -216,5 +216,100 @@ describe("explicit provider comparison and context", () => {
     expect((await broker.translate({...req,compareProvider:"deepl"},signal())).cached).toBe(false);
     settings = {...settings,autoTranslateOnline:false};
     expect((await broker.translate({...req,compareProvider:"deepl"},signal())).text).toBeNull();
+  });
+});
+
+describe("runtime provider recovery", () => {
+  const request = (text: string, budgetMs = 250) => ({
+    text, sourceLang: "ru", targetLang: "en", budgetMs,
+  });
+  const google = () => Response.json([[["recovered", "пример"]]]);
+  const reserve = () => Response.json({ responseStatus: 200, responseData: { translatedText: "fallback" } });
+
+  it("uses the reserve in the same request, skips the stalled provider and recovers after cooldown", async () => {
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const calls: string[] = [];
+    let release: ((response: Response) => void) | undefined;
+    let recovered = false;
+    let primarySignal: AbortSignal | undefined;
+    const fetchImpl = (async (input, init) => {
+      const host = new URL(String(input)).hostname;
+      calls.push(host);
+      if (host === "translate.googleapis.com") {
+        primarySignal = init?.signal ?? undefined;
+        return recovered ? google() : new Promise<Response>((resolve) => { release = resolve; });
+      }
+      return reserve();
+    }) as typeof fetch;
+    const settings: Settings = { ...DEFAULT_SETTINGS, provider: "google", autoTranslateOnline: true };
+    const broker = new OnlineTranslationBroker(async () => settings, fetchImpl, createMemoryBackend());
+    try {
+      expect(await broker.translate(request("пример один"), signal())).toMatchObject({ provider: "mymemory", text: "fallback" });
+      expect(primarySignal?.aborted).toBe(true);
+      expect(broker.status(settings)).toMatchObject({
+        preferred: "google", next: "mymemory", active: "mymemory",
+        failures: [{ provider: "google", reason: "timeout", retryInMs: 15_000 }],
+      });
+      expect(await broker.translate(request("пример два"), signal())).toMatchObject({ provider: "mymemory" });
+      expect(calls).toEqual(["translate.googleapis.com", "api.mymemory.translated.net", "api.mymemory.translated.net"]);
+      // A late response cannot overwrite the accepted reserve or erase its cooldown.
+      release?.(google());
+      await Promise.resolve();
+      expect(broker.status(settings).next).toBe("mymemory");
+      now += 15_001;
+      recovered = true;
+      expect(await broker.translate(request("пример три"), signal())).toMatchObject({ provider: "google", text: "recovered" });
+      expect(broker.status(settings)).toMatchObject({ preferred: "google", next: "google", active: "google", failures: [] });
+      expect(settings.provider).toBe("google");
+    } finally { clock.mockRestore(); release?.(google()); }
+  });
+
+  it.each([[429, "rate-limit", 120_000], [401, "credentials", 300_000], [456, "quota", 300_000]] as const)(
+    "quarantines HTTP %s, honors Retry-After and allows explicit settings reset",
+    async (status, reason, retryInMs) => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+      const calls: string[] = [];
+      const settings: Settings = { ...DEFAULT_SETTINGS, provider: "deepl", deeplApiKey: "test-key:fx" };
+      const fetchImpl = (async (input) => {
+        const host = new URL(String(input)).hostname;
+        calls.push(host);
+        return host.includes("deepl.com")
+          ? new Response("", { status, headers: { "Retry-After": "120" } }) : google();
+      }) as typeof fetch;
+      const broker = new OnlineTranslationBroker(async () => settings, fetchImpl, createMemoryBackend());
+      try {
+        expect(await broker.translate(request("первый пример"), signal())).toMatchObject({ provider: "google" });
+        expect(broker.status(settings).failures).toEqual([{ provider: "deepl", reason, retryInMs }]);
+        await broker.translate(request("другой пример"), signal());
+        expect(calls.filter((host) => host.includes("deepl.com"))).toHaveLength(1);
+        broker.resetHealth();
+        expect(broker.status(settings)).toMatchObject({ next: "deepl", failures: [] });
+      } finally { clock.mockRestore(); }
+    },
+  );
+
+  it("treats cancellation as cancellation, without quarantining or calling a reserve", async () => {
+    const controller = new AbortController();
+    const called = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      controller.abort();
+      expect(init?.signal?.aborted).toBe(true);
+      return google();
+    });
+    const settings: Settings = { ...DEFAULT_SETTINGS, provider: "google" };
+    const broker = new OnlineTranslationBroker(async () => settings, called as typeof fetch, createMemoryBackend());
+    expect(await broker.translate(request("отмена"), controller.signal)).toMatchObject({ text: null });
+    expect(called).toHaveBeenCalledTimes(1);
+    expect(broker.status(settings).failures).toEqual([]);
+  });
+
+  it("does not send an unselected provider a comparison request when the selected service fails", async () => {
+    const settings: Settings = { ...DEFAULT_SETTINGS, providerStrategy: "compare", compareProviders: ["google", "mymemory"] };
+    const fetchImpl = vi.fn(async () => new Response("", { status: 503 }));
+    const broker = new OnlineTranslationBroker(async () => settings, fetchImpl as typeof fetch, createMemoryBackend());
+    expect(await broker.translate({ ...request("пример"), compareProvider: "google" }, signal())).toMatchObject({ text: null });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await broker.translate({ ...request("другой пример"), compareProvider: "google" }, signal())).toMatchObject({ text: null });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

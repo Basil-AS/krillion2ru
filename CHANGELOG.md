@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recover during active gameplay when a translation service stalls, fails, is rate-limited or rejects credentials: reserve time for the next eligible provider, quarantine failed services, show the reserve source, and retry the preferred service on a later request after cooldown without changing settings.
+
 - Add four answer modes (Auto, Translate, readable ASCII transliteration, Original), in-game mode cycling and editable keyboard shortcuts; never submit independently of the native game control.
 - Add explicit parallel comparison of up to two selected online services and an available local translator, bounded by the existing input deadline; deduplicate equivalent results, require selection for disagreements, and retain manual choice for the current draft. Do not send untrusted or synthetic page input.
 - Add optional visible-question context for DeepL with separate consent, isolated context caching behavior, and inline missing-key configuration for comparison providers.

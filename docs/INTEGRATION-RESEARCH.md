@@ -99,3 +99,8 @@ Unknown visible English questions can now receive a separate native-browser ENâ†
 - Opened public Lexicon, Movies, Sports and Geography from the packs catalog, started the unauthenticated individual entry flow and waited for the native answer field. No answers were entered or submitted; no challenge content or identifiers are retained.
 - Each active form exposes exactly one `.ds-card`, `.prompt`, `form.ds-dock`, `input.ds-input[aria-label="Your answer"]`, and `button.ds-dive-btn`. The catalog links redirect to root routes with a game query parameter. Classify the four root routes explicitly; require the same visible compatible form contract before attaching.
 - This confirms the live DOM contract, not production-extension rendering or real provider acceptance. The new installed-extension checks use synthetic fixtures. The Party active round and Archive game remain separate manual acceptance gates.
+
+
+## Runtime translation failure integration
+
+The same verified active-question/input contract is retained: no new page selectors, game API calls or submission hooks. The installed Chromium synthetic fixture exercises a stalled online service, cancellation of its fetch, reserve preview, a second draft bypassing the stalled service, and untouched original input/native submit. Unit tests cover rate limit, credentials, quota, cancellation, late response and recovery. No claims of live provider reliability or physical-device performance.

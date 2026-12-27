@@ -27,6 +27,12 @@ export default defineBackground(() => {
 
   const onlineBroker = new OnlineTranslationBroker(getSettings, (input, init) => globalThis.fetch(input, init));
 
+  const onlineControllers = new Set<AbortController>();
+  const resetOnline = () => {
+    for (const controller of onlineControllers) controller.abort();
+    onlineBroker.resetHealth();
+  };
+
   const bergamotEngine = new LocalBergamotEngine();
   const bergamotBroker = new BergamotBroker(async () => {
     const settings = await getSettings();
@@ -45,10 +51,21 @@ export default defineBackground(() => {
   void getSettings().then((settings) => updateBadge(settings.enabled), () => {});
 
   // Losing permission or turning the feature off aborts active HTTP work.
-  browser.permissions.onRemoved.addListener(() => broker.revoke());
+  browser.permissions.onRemoved.addListener(() => {
+    broker.revoke();
+    resetOnline();
+  });
+  browser.permissions.onAdded.addListener(() => onlineBroker.resetHealth());
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !(SETTINGS_KEY in changes)) return;
     const settings = readSettings(changes[SETTINGS_KEY]?.newValue);
+    const previous = readSettings(changes[SETTINGS_KEY]?.oldValue);
+    const onlineConfig = (value: typeof settings) => [
+      value.enabled, value.experimentalDaily, value.autoTranslateOnline, value.remoteMyMemory,
+      value.provider, value.providerStrategy, value.compareProviders, value.shareQuestionContext,
+      value.yandexApiKey, value.yandexFolderId, value.deeplApiKey, value.libreUrl, value.libreApiKey,
+    ];
+    if (JSON.stringify(onlineConfig(settings)) !== JSON.stringify(onlineConfig(previous))) resetOnline();
     updateBadge(settings.enabled);
     if (!settings.enabled || !settings.experimentalDaily || !settings.remoteMyMemory) broker.revoke();
     if (!settings.enabled) void bergamotEngine.unload().catch(() => {});
@@ -89,6 +106,7 @@ export default defineBackground(() => {
         return;
       }
       const controller = new AbortController();
+      onlineControllers.add(controller);
       let used = false;
       let connected = true;
       const reply = (payload: { text: string | null; provider: string; cached: boolean }) => {
@@ -98,6 +116,7 @@ export default defineBackground(() => {
       port.onDisconnect.addListener(() => {
         connected = false;
         controller.abort();
+        onlineControllers.delete(controller);
       });
       port.onMessage.addListener((message: unknown) => {
         if (used || !connected) return;
@@ -105,7 +124,7 @@ export default defineBackground(() => {
         void onlineBroker.translate(message, controller.signal).then(
           reply,
           () => reply({ text: null, provider: "", cached: false }),
-        );
+        ).finally(() => onlineControllers.delete(controller));
       });
       return;
     }
@@ -223,9 +242,17 @@ export default defineBackground(() => {
           };
         }
         if (!probeNetwork) {
-          const label = settings.provider === "auto"
-            ? (settings.deeplApiKey ? "DeepL/Авто" : settings.yandexApiKey ? "Yandex/Авто" : "Google/Авто")
-            : providerDisplayName(settings.provider);
+          if (settings.providerStrategy === "compare") {
+            return { ok: true, state: "ok", badge: "Сравнение", summary: "Работают выбранные сервисы; при сбое остаются доступные варианты" };
+          }
+          const status = onlineBroker.status(settings);
+          if (!status.next) {
+            return { ok: false, state: "warn", badge: "Пауза", summary: "Все онлайн-сервисы временно недоступны; повторная проверка после паузы" };
+          }
+          const label = providerDisplayName(status.next);
+          if (status.preferred && status.next !== status.preferred) {
+            return { ok: true, state: "warn", badge: `Резерв: ${label}`, summary: `${providerDisplayName(status.preferred)} временно недоступен → ${label}. Автовозврат после паузы.` };
+          }
           return { ok: true, state: "ok", badge: label, summary: `Готов: ${label}` };
         }
         const started = Date.now();
