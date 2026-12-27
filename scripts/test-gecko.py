@@ -162,21 +162,30 @@ def main():
                     "browserName": "firefox", "acceptInsecureCerts": True,
                     "moz:firefoxOptions": options
                 }}}
-                try:
-                    info = call("POST", "/session", capabilities)
-                except RuntimeError as error:
-                    # One retry of the specifically observed host launch
-                    # resource error, before any extension/test assertion.
-                    # Never retry a failed runtime assertion as success.
-                    if not adb or "Could not launch Android" not in str(error) or "os error 11" not in str(error):
-                        raise
-                    print("Transient Android session launch resource error; one isolated retry")
-                    subprocess.run(adb + ["shell", "am", "force-stop", "org.mozilla.firefox"],
-                                   check=True, timeout=30)
-                    time.sleep(3)
-                    subprocess.run(adb + ["get-state"], check=True, timeout=10)
-                    wait_for(ready, "Geckodriver did not recover after launch failure")
-                    info = call("POST", "/session", capabilities)
+                info = None
+                for launch_attempt in range(1, 4):
+                    try:
+                        info = call("POST", "/session", capabilities)
+                        break
+                    except RuntimeError as error:
+                        # Isolated retries of the specifically observed host launch
+                        # resource error, before any extension/test assertion.
+                        # Never retry a failed runtime assertion as success.
+                        if (
+                            not adb
+                            or launch_attempt == 3
+                            or "Could not launch Android" not in str(error)
+                            or "os error 11" not in str(error)
+                        ):
+                            raise
+                        backoff = 3 * launch_attempt
+                        print(f"Transient Android session launch resource error; isolated retry {launch_attempt}/2 after {backoff}s")
+                        subprocess.run(adb + ["shell", "am", "force-stop", "org.mozilla.firefox"],
+                                       check=True, timeout=30)
+                        time.sleep(backoff)
+                        subprocess.run(adb + ["get-state"], check=True, timeout=10)
+                        wait_for(ready, "Geckodriver did not recover after launch failure")
+                assert info is not None
                 session = "/session/" + info["sessionId"]
                 actual_version = info["capabilities"]["browserVersion"]
                 if args.expect_version and actual_version != args.expect_version:

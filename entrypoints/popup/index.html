@@ -8,17 +8,21 @@
   <body class="popup">
     <main>
       <header class="popup-header">
-        <h1>Krillion2RU</h1>
+        <div class="popup-brand">
+          <img src="/icons/icon-32.png" alt="" width="20" height="20" class="brand-icon">
+          <h1>Krillion2RU</h1>
+        </div>
         <span id="provider-health-badge" class="badge" data-state="ok" aria-live="polite">Проверка…</span>
       </header>
       <section class="card" aria-label="Основные настройки">
         <div class="popup-grid">
           <label class="toggle"><input id="enabled" type="checkbox" aria-label="Русский интерфейс" disabled> Интерфейс</label>
-          <label class="toggle"><input id="experimental-daily" type="checkbox" aria-label="Экспериментальный перевод Daily Dive" disabled> Вопросы/ответы</label>
-          <label class="toggle"><input id="auto-translate-online" type="checkbox" disabled> Онлайн-перевод</label>
-          <label class="toggle"><input id="party-enabled" type="checkbox" disabled> Puffer Party</label>
+          <label class="toggle"><input id="experimental-daily" type="checkbox" aria-label="Экспериментальный перевод Daily Dive" disabled> Вопросы</label>
+          <label class="toggle"><input id="auto-translate-online" type="checkbox" aria-label="Онлайн-перевод" disabled> Онлайн</label>
+          <label class="toggle"><input id="party-enabled" type="checkbox" aria-label="Puffer Party" disabled> Вечеринка</label>
         </div>
         <label class="toggle"><input id="review-enabled" type="checkbox" disabled> Разбор завершённых раундов</label>
+        <div class="popup-divider" aria-hidden="true"></div>
         <label class="field">
           <span>Переводчик</span>
           <select id="provider-select" disabled>
@@ -69,28 +73,31 @@
           <span id="popup-bergamot-status">Офлайн-модели: проверка…</span>
           <button id="popup-bergamot-download" type="button">Скачать офлайн-модели (RU↔EN)</button>
         </div>
+        <div class="popup-grid popup-selects">
+          <label class="field">
+            <span>Вопросы</span>
+            <select id="display-mode" disabled>
+              <option value="bilingual">RU + EN</option>
+              <option value="ru">Только RU</option>
+              <option value="original">Оригинал</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Режим ответа</span>
+            <select id="answer-mode" disabled>
+              <option value="auto">Авто</option><option value="translate">Перевод</option>
+              <option value="transliterate">Транслит</option><option value="original">Оригинал</option>
+            </select>
+          </label>
+        </div>
         <label class="field">
-          <span>Отображение вопросов</span>
-          <select id="display-mode" disabled>
-            <option value="bilingual">Русский + мелкий оригинал (EN)</option>
-            <option value="ru">Только русский</option>
-            <option value="original">Только оригинал (EN)</option>
-          </select>
-        </label>
-        <label class="field">Режим ответа
-          <select id="answer-mode" disabled>
-            <option value="auto">Авто</option><option value="translate">Перевод</option>
-            <option value="transliterate">Транслитерация</option><option value="original">Без преобразования</option>
-          </select>
-        </label>
-        <label class="field">Стратегия перевода
+          <span>Стратегия перевода</span>
           <select id="provider-strategy" disabled>
             <option value="fallback">Один / резервный</option><option value="compare">Параллельное сравнение</option>
           </select>
         </label>
-        <small>При сбое — следующий доступный сервис; автовозврат к основному после паузы.</small>
         <div id="compare-settings" hidden>
-          <small>Введённый ответ будет передан каждому выбранному онлайн-сервису. Не более двух.</small>
+          <small>Введённый ответ передаётся каждому выбранному сервису (до двух).</small>
           <label class="field">Переводчик 1
             <select id="compare-provider-1" disabled><option value="">Не выбран</option><option value="google">Google</option><option value="mymemory">MyMemory</option><option value="deepl">DeepL</option><option value="yandex">Yandex</option><option value="libretranslate">LibreTranslate</option></select>
           </label>

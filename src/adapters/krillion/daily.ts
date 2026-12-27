@@ -32,6 +32,14 @@ type Surface = Readonly<{
   submit: HTMLButtonElement | null;
 }>;
 type PromptChange = Readonly<{ node: Text; original: string; translated: string }>;
+type PlaceholderChange = Readonly<{ input: HTMLInputElement; original: string; translated: string }>;
+
+const INPUT_PLACEHOLDERS = new Map<string, string>([
+  ["type one answer…", "введите ответ…"],
+  ["type one answer...", "введите ответ…"],
+  ["type your answer…", "введите ответ…"],
+  ["type your answer...", "введите ответ…"],
+]);
 
 function visible(element: HTMLElement): boolean {
   if (!element.isConnected || element.closest(BLOCKED) || !element.getClientRects().length) return false;
@@ -204,6 +212,7 @@ export class DailyLocalizer {
   private sequence = 0;
   private round = 0;
   private lastSessionKey = "";
+  private placeholderChange?: PlaceholderChange;
 
   constructor(private readonly doc: Document) {}
 
@@ -550,6 +559,7 @@ export class DailyLocalizer {
       }
     }
 
+    this.syncInputPlaceholder(surface);
     if (this.displayMode !== "original") {
       this.verdict.localizeWithin(surface.card);
       const root = surface.card.closest(".ds-root");
@@ -735,10 +745,11 @@ export class DailyLocalizer {
   private createPanel(surface: Surface): void {
     const panel = this.doc.createElement("div");
     panel.setAttribute(OWN, "");
-    const dockStyle = surface.dock
-      ? "position:fixed;left:50%;transform:translateX(-50%);bottom:120px;z-index:2147483640;background:rgba(7,25,43,0.94);color:#f8fafc;border:1px solid rgba(56,189,248,0.55);border-radius:8px;padding:5px 10px;width:min(calc(100vw - 20px),540px);box-shadow:0 4px 18px rgba(0,0,0,0.42);"
+    const isDock = Boolean(surface.dock);
+    const dockStyle = isDock
+      ? "position:fixed;left:50%;transform:translateX(-50%);bottom:120px;z-index:2147483640;background:rgba(6,22,38,0.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#f1f5f9;border:1px solid rgba(56,189,248,0.38);border-radius:12px;padding:6px 10px;width:min(calc(100vw - 20px),540px);box-shadow:0 8px 24px rgba(0,0,0,0.45);"
       : "";
-    panel.style.cssText = `${dockStyle}font:inherit;font-size:.82em;line-height:1.35;overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:.35em .6em`;
+    panel.style.cssText = `${dockStyle}font:inherit;font-size:.82em;line-height:1.35;overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:.4em .55em`;
     const originalButton = this.doc.createElement("button");
     const preview = this.doc.createElement("button");
     preview.setAttribute("data-kr2-preview", "");
@@ -746,14 +757,29 @@ export class DailyLocalizer {
     modeButton.setAttribute("data-kr2-answer-mode", "");
     const nativeButton = this.doc.createElement("button");
     const questionButton = this.doc.createElement("button");
+    const coarse = this.doc.defaultView?.matchMedia("(any-pointer: coarse)").matches ?? false;
     for (const button of [originalButton, preview, modeButton, nativeButton, questionButton]) {
       button.type = "button";
-      button.style.cssText = "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:.25em .5em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer";
-      if (this.doc.defaultView?.matchMedia("(any-pointer: coarse)").matches) {
+      button.style.cssText = isDock
+        ? "font:inherit;color:#e2e8f0;background:rgba(15,31,51,0.8);border:1px solid rgba(148,163,184,0.42);border-radius:8px;padding:.28em .6em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease"
+        : "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:.25em .55em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer";
+      if (coarse) {
         button.style.minHeight = "44px";
         button.style.minWidth = "44px";
       }
       show(button, false);
+    }
+    if (isDock) {
+      modeButton.style.borderRadius = "999px";
+      modeButton.style.background = "rgba(56,189,248,0.14)";
+      modeButton.style.borderColor = "rgba(56,189,248,0.48)";
+      modeButton.style.color = "#bae6fd";
+      modeButton.style.fontWeight = "600";
+      preview.style.background = "linear-gradient(135deg,#0284c7,#0e7490)";
+      preview.style.borderColor = "rgba(125,211,252,0.6)";
+      preview.style.color = "#ffffff";
+      preview.style.fontWeight = "600";
+      preview.style.padding = ".3em .72em";
     }
     originalButton.textContent = "Оригинал";
     originalButton.setAttribute("aria-expanded", "false");
@@ -990,8 +1016,8 @@ export class DailyLocalizer {
           btn.textContent = this.machinePreview ? candidate.label : `Выбрать: ${candidate.label}`;
           btn.setAttribute("data-kr2-candidate", "");
           btn.setAttribute("aria-pressed", String(equivalent === candidate.equivalent));
-          btn.style.cssText = "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:.25em .5em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer";
-          if (equivalent === candidate.equivalent) { btn.style.background = "rgba(56,189,248,.18)"; btn.style.borderColor = "#67e8f9"; }
+          btn.style.cssText = "font:inherit;color:inherit;background:rgba(15,31,51,0.55);border:1px solid rgba(148,163,184,0.45);border-radius:999px;padding:.26em .68em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer;font-weight:500";
+          if (equivalent === candidate.equivalent) { btn.style.background = "rgba(56,189,248,.24)"; btn.style.borderColor = "#67e8f9"; btn.style.fontWeight = "600"; }
           if (coarse) {
             btn.style.minHeight = "44px";
             btn.style.minWidth = "44px";
@@ -1057,6 +1083,31 @@ export class DailyLocalizer {
     }
   }
 
+  private syncInputPlaceholder(surface: Surface): void {
+    const input = surface.input;
+    if (!input || this.displayMode === "original") {
+      this.restoreInputPlaceholder();
+      return;
+    }
+    if (this.placeholderChange?.input === input && input.placeholder === this.placeholderChange.translated) {
+      return;
+    }
+    this.restoreInputPlaceholder();
+    const original = input.placeholder;
+    const translated = INPUT_PLACEHOLDERS.get(original.trim().toLowerCase());
+    if (!translated || translated === original) return;
+    this.placeholderChange = { input, original, translated };
+    input.placeholder = translated;
+  }
+
+  private restoreInputPlaceholder(): void {
+    const change = this.placeholderChange;
+    this.placeholderChange = undefined;
+    if (change && change.input.placeholder === change.translated) {
+      change.input.placeholder = change.original;
+    }
+  }
+
   private restorePrompt(): void {
     const change = this.change;
     this.change = undefined;
@@ -1070,6 +1121,7 @@ export class DailyLocalizer {
     this.dockResizeObserver?.disconnect();
     this.dockResizeObserver = undefined;
     this.restorePrompt();
+    this.restoreInputPlaceholder();
     this.promptOriginal?.remove();
     this.promptOriginal = undefined;
     this.verdict.restoreAll();

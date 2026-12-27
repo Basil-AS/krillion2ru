@@ -13,6 +13,8 @@ const PARTY_EXCLUDED = `${PARTY_PRIVATE}, input, textarea`;
 
 const PARTY_LABELS = new Map<string, string>([
   ["puffer party", "Вечеринка Puffer"],
+  ["pass the puffer · don't let it pop on you", "передавай фугу · не дай ей лопнуть у тебя"],
+  ["got it", "Понятно"],
   ["who's playing", "Кто играет"],
   ["how to play", "Как играть"],
   ["your name", "Ваше имя"],
@@ -109,6 +111,12 @@ export function translatePartyText(source: string): string {
   if (sizeMatch?.[1] && sizeMatch[2]) {
     const start = source.indexOf(trimmed);
     return `${source.slice(0, start)}от ${sizeMatch[1]} до ${sizeMatch[2]} игроков${source.slice(start + trimmed.length)}`;
+  }
+  const roomStatusMatch = /^(\d+\/\d+)\s*·\s*(in the lobby|playing)$/i.exec(trimmed);
+  if (roomStatusMatch?.[1] && roomStatusMatch[2]) {
+    const stateLabel = roomStatusMatch[2].toLowerCase() === "playing" ? "в игре" : "в лобби";
+    const start = source.indexOf(trimmed);
+    return `${source.slice(0, start)}${roomStatusMatch[1]} · ${stateLabel}${source.slice(start + trimmed.length)}`;
   }
   const roundMatch = /^Round\s+(\d+)(?:\s+of\s+(\d+))?$/i.exec(trimmed);
   if (roundMatch?.[1]) {
