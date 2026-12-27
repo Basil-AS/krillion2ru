@@ -2,30 +2,15 @@
 
 ## Unreleased
 
-- Recover during active gameplay when a translation service stalls, fails, is rate-limited or rejects credentials: reserve time for the next eligible provider, quarantine failed services, show the reserve source, and retry the preferred service on a later request after cooldown without changing settings.
+## 0.9.0-beta.5 (2026-12-27)
 
-- Add four answer modes (Auto, Translate, readable ASCII transliteration, Original), in-game mode cycling and editable keyboard shortcuts; never submit independently of the native game control.
-- Add explicit parallel comparison of up to two selected online services and an available local translator, bounded by the existing input deadline; deduplicate equivalent results, require selection for disagreements, and retain manual choice for the current draft. Do not send untrusted or synthetic page input.
-- Add optional visible-question context for DeepL with separate consent, isolated context caching behavior, and inline missing-key configuration for comparison providers.
-- Add a preliminary 6/24-case synthetic benchmark in Options: per-provider and per-direction response rate, reference matches, sampled latency and examples, no fallback/cache. This is not a full provider-quality ranking.
-- Recognize the observed thematic pack root routes and respect the Party opt-out in the active-question adapter.
+Предварительный релиз (`manifest.version: 0.9.0.205`): режимы ответа (Авто / Перевод / Транслит / Оригинал), настраиваемые горячие клавиши, параллельное сравнение переводчиков, встроенная настройка ключей, улучшенная локализация живого интерфейса и автоочистка L2-кэша при обновлении.
 
-- Preserve the original English example and suffix in nationality wordplay questions.
-- Localize Party room settings and chat chrome (not chat content or system notices without verified markup), including reversible placeholder and accessible-label translation.
-- Improve localized site-menu typography and translate exact multi-part navigation cards without changing native controls or links.
-
-- Translate explicit letter constraints on known entity names locally (animals, places, titles and other categories), preserving Latin case and never interpreting a letter as a digit.
-
-- Use reviewed Russian wording for engineering disciplines and grated foods, preserving the cheese-equivalence constraint and context category. Document the transliteration, configurable shortcuts, and opt-in multi-provider workflow.
-
-- Fix English wordplay questions with typographic quotes and Latin letter sequences. Replace numeric machine-translation placeholders with validated alphabetic markers and bypass older cached question translations.
-
-- Show missing API credentials directly below the selected translator in popup and options; mask keys, keep other providers' settings intact, and save only after necessary host permissions are granted.
-
-- Increase the inline English original question from 12 to 14 CSS px with a slightly larger line height, preserving the compact bilingual layout.
-- Preserve the English original in Puffer Party by excluding the extension-owned original line from the lobby/HUD translator.
-- Align the live answer translation strip with the actual native control row rather than the full-width dock; retain responsive wrapping and vertical separation.
-- Document the proposed translator quality, latency and selection benchmark; no measured provider ranking is claimed.
+- **Режимы ответа и горячие клавиши**: 4 режима ответа (`Авто`, `Перевод`, читаемая ASCII-транслитерация, `Оригинал`), переключение в игре и настраиваемые горячие клавиши без обхода нативной отправки игры.
+- **Отказоустойчивость и сравнение переводчиков**: резервирование времени под следующий сервис при сбое/лимите/ошибке ключа, карантин проблемного провайдера и автовозврат после паузы; опциональное параллельное сравнение до 2 онлайн-сервисов + локального переводчика с дедупликацией и ручным выбором при расхождениях; опциональный контекст вопроса для DeepL с отдельным согласием; встроенный 6/24-кейсовый бенчмарк в Options.
+- **Точность игры слов и терминологии**: алфавитные маркеры `[KRLATIN*]` вместо числовых плейсхолдеров (защита типографских кавычек, букв и суффиксов `-ing`, `-ed`, `Q`, `Z`), сохранение примеров и суффиксов в заданиях с национальностями, локальный перевод ограничений по буквам и выверенные формулировки категорий.
+- **Живой интерфейс и UX**: полная локализация интро (`.ds-tagline`, `.ds-subline`), обратимый перевод placeholder поля ввода (`type one answer…` → `введите ответ…`), локализация настроек комнаты и чата Puffer Party (без имён и сообщений), улучшенная кириллическая типографика меню `#site-menu`, выравнивание панели ответа по фактическому ряду контролов, увеличение мелкой строки EN-оригинала до `14px`, компактный `300×392 px` popup с встроенным вводом ключей.
+- **Надёжность и кэш**: автоматическая очистка L2-кэша IndexedDB при обновлении расширения (`runtime.onInstalled`), миграция `biome.json` (0 предупреждений) и расширенный retry для транзиентной ошибки запуска Android `os error 11` в CI.
 
 ## 0.9.0-beta.1 (2026-12-22)
 

@@ -31,12 +31,12 @@
 
 ## Статус публикации в магазинах
 
-Актуально на 27 декабря 2026 года. Последний предварительный релиз на GitHub — [`v0.9.0-beta.4`](https://github.com/Basil-AS/krillion2ru/releases/tag/v0.9.0-beta.4), версия манифеста `0.9.0.204`. Стабильного релиза `v1.0.0` пока нет.
+Актуально на 27 декабря 2026 года. Последний предварительный релиз на GitHub — [`v0.9.0-beta.5`](https://github.com/Basil-AS/krillion2ru/releases/tag/v0.9.0-beta.5), версия манифеста `0.9.0.205`. Стабильного релиза `v1.0.0` пока нет.
 
 | Магазин / Платформа | Доступная версия | Статус | Установка |
 |---|---|---|---|
-| **GitHub Releases** | `0.9.0-beta.4` (26.12.2026) | **Опубликован prerelease** | [Все релизы](https://github.com/Basil-AS/krillion2ru/releases) · [Chrome ZIP](https://github.com/Basil-AS/krillion2ru/releases/download/v0.9.0-beta.4/krillion2ru-0.9.0-beta.4-chrome.zip) · [Firefox ZIP](https://github.com/Basil-AS/krillion2ru/releases/download/v0.9.0-beta.4/krillion2ru-0.9.0-beta.4-firefox.zip) |
-| **Chrome Web Store** *(Chrome, совместимые Chromium-браузеры)* | `0.9.0-beta.3` (26.12.2026) | **Опубликовано** — публичная карточка доступна; `beta.4` в магазине пока не подтверждена | [Карточка Krillion2RU в Chrome Web Store](https://chromewebstore.google.com/detail/krillion2ru/aebackknglmgkpgeoggfdkkjoemhojnp) |
+| **GitHub Releases** | `0.9.0-beta.5` (27.12.2026) | **Опубликован prerelease** | [Все релизы](https://github.com/Basil-AS/krillion2ru/releases) · [Chrome ZIP](https://github.com/Basil-AS/krillion2ru/releases/download/v0.9.0-beta.5/krillion2ru-0.9.0-beta.5-chrome.zip) · [Firefox ZIP](https://github.com/Basil-AS/krillion2ru/releases/download/v0.9.0-beta.5/krillion2ru-0.9.0-beta.5-firefox.zip) |
+| **Chrome Web Store** *(Chrome, совместимые Chromium-браузеры)* | `0.9.0-beta.3` (26.12.2026) | **Опубликовано** — публичная карточка доступна; `beta.5` в магазине пока не подтверждена | [Карточка Krillion2RU в Chrome Web Store](https://chromewebstore.google.com/detail/krillion2ru/aebackknglmgkpgeoggfdkkjoemhojnp) |
 | **Firefox Add-ons (AMO)** *(Desktop 140+, Android 142+, Zen)* | — | **Публичная публикация не подтверждена** — в каталоге дополнение пока не найдено | [Поиск в AMO](https://addons.mozilla.org/ru/firefox/search/?q=Krillion2RU) · [Временная установка Firefox Desktop](#firefox-desktop-140--zen-browser) |
 | **Opera Add-ons** | — | Отдельная публикация не подтверждена | [Ручная установка Chromium ZIP](#chrome--chromium--brave--opera--edge) |
 | **Microsoft Edge Add-ons** | — | Отдельная публикация не подтверждена | [Ручная установка Chromium ZIP](#chrome--chromium--brave--opera--edge) |
@@ -44,8 +44,8 @@
 
 ### Что нового в последнем релизе
 
+- [`v0.9.0-beta.5`](https://github.com/Basil-AS/krillion2ru/releases/tag/v0.9.0-beta.5) — режимы ответа (`Авто` / `Перевод` / `Транслит` / `Оригинал`), настраиваемые горячие клавиши, параллельное сравнение переводчиков, встроенная настройка API-ключей, полная локализация интро и поля ввода (`введите ответ…`), компактный popup (`300×392 px`) и автоочистка L2-кэша при обновлении.
 - [`v0.9.0-beta.4`](https://github.com/Basil-AS/krillion2ru/releases/tag/v0.9.0-beta.4) — исправлена защита английских слов в типографских кавычках и ложное распознавание предлогов (`at`, `from`) как букв в заданиях с игрой слов.
-- [`v0.9.0-beta.3`](https://github.com/Basil-AS/krillion2ru/releases/tag/v0.9.0-beta.3) — устранено перекрытие игрового интерфейса, добавлены компактный popup, диагностика переводчиков и строка оригинала вопроса.
 - Полная история изменений — в [CHANGELOG.md](CHANGELOG.md). В GitHub-релизах опубликованы архивы браузерных сборок, исходники, SBOM CycloneDX/SPDX и контрольные суммы.
 
 > Версии в GitHub и магазинах могут различаться: загрузка пакета и успешная проверка API не означают одобрение или публичную публикацию. Проверяйте версию в карточке магазина. Обновления через `store-publish.yml` запускаются отдельно; требования к публикации описаны в [docs/CI-CD.md](docs/CI-CD.md).
