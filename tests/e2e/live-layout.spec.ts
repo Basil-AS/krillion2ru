@@ -1,11 +1,20 @@
 import path from "node:path";
-import { chromium, expect, test } from "@playwright/test";
+import { chromium, expect, type Page, test } from "@playwright/test";
 
 const extensionPath = path.resolve(".output/chrome-mv3");
 
+const LIVE_DOCK_CSS = `<style>
+  .ds-dock { width: 100%; box-sizing: border-box; }
+  .ds-dock-inner { display: flex; justify-content: center; align-items: center; gap: 8px; width: 100%; }
+  .ds-timer { flex: 0 0 48px; text-align: center; }
+  .ds-input-col { flex: 0 1 380px; min-width: 0; }
+  .ds-input { width: 100%; box-sizing: border-box; }
+  .ds-dive-btn { flex: none; }
+</style>`;
+
 const LIVE_DAILY_HTML = `<!doctype html>
 <html lang="en">
-  <head><meta charset="utf-8" /><title>Krillion Live Layout Fixture</title></head>
+  <head><meta charset="utf-8" /><title>Krillion Live Layout Fixture</title>${LIVE_DOCK_CSS}</head>
   <body>
     <div class="kr-ad-layout">
       <div class="ds-root" data-phase="intro" data-world="ocean">
@@ -23,6 +32,7 @@ const LIVE_DAILY_HTML = `<!doctype html>
         </div>
         <form class="ds-dock" hidden>
           <div class="ds-dock-inner">
+            <div class="ds-timer" aria-label="Time remaining">11</div>
             <div class="ds-input-col">
               <input class="ds-input" placeholder="type one answer…" maxlength="256" aria-label="Your answer" value="">
             </div>
@@ -58,7 +68,7 @@ const LIVE_DAILY_HTML = `<!doctype html>
 
 const LIVE_PARTY_ROUND_HTML = `<!doctype html>
 <html lang="en">
-  <head><meta charset="utf-8" /><title>Krillion Live Party Fixture</title></head>
+  <head><meta charset="utf-8" /><title>Krillion Live Party Fixture</title>${LIVE_DOCK_CSS}</head>
   <body>
     <div class="ds-root pf-root" data-phase="answering" data-world="puffer">
       <div class="pf-door" hidden>
@@ -74,6 +84,7 @@ const LIVE_PARTY_ROUND_HTML = `<!doctype html>
       </div>
       <form class="ds-dock">
         <div class="ds-dock-inner">
+          <div class="ds-timer" aria-label="Time remaining">11</div>
           <div class="ds-input-col">
             <input class="ds-input" placeholder="type one answer…" maxlength="256" aria-label="Your answer" value="">
           </div>
@@ -88,6 +99,21 @@ const LIVE_PARTY_ROUND_HTML = `<!doctype html>
     </script>
   </body>
 </html>`;
+
+async function expectPanelAligned(page: Page): Promise<void> {
+  const panel = page.locator("[data-kr2-daily]");
+  await expect(panel).toBeVisible();
+  await expect.poll(async () => page.evaluate(() => {
+    const overlay = document.querySelector("[data-kr2-daily]");
+    const timer = document.querySelector(".ds-dock-inner .ds-timer");
+    const submit = document.querySelector(".ds-dock-inner .ds-dive-btn");
+    if (!overlay || !timer || !submit) return Number.POSITIVE_INFINITY;
+    const panelRect = overlay.getBoundingClientRect();
+    const timerRect = timer.getBoundingClientRect();
+    const submitRect = submit.getBoundingClientRect();
+    return Math.max(Math.abs(panelRect.left - timerRect.left), Math.abs(panelRect.right - submitRect.right));
+  })).toBeLessThan(2);
+}
 
 test("live krillion.io split .ds-card + form.ds-dock layout works out of the box in Daily and Party", async () => {
   const context = await chromium.launchPersistentContext("", {
@@ -129,11 +155,17 @@ test("live krillion.io split .ds-card + form.ds-dock layout works out of the box
     // Unknown prompt translates automatically via Google Translate
     await expect(page.locator(".ds-card .prompt")).toHaveText("Назовите мифическое морское существо");
     await expect(page.locator(".ds-card .rnd")).toHaveText("ВОПРОС 1 ИЗ 7");
+    const dailyOriginal = page.locator(".ds-card .prompt + [data-kr2-prompt-orig]");
+    await expect(dailyOriginal).toHaveText("Name a mythical sea creature");
+    await expect(dailyOriginal).toHaveCSS("font-size", "14px");
+    await expect(dailyOriginal).toHaveAttribute("lang", "en");
 
     // Russian answer translates via Google and hands off on Enter
     const input = page.locator("form.ds-dock input.ds-input");
     await input.fill("кракен");
     await expect(page.locator("[data-kr2-daily]")).toContainText("Google: Kraken");
+    // The full-width form/inner wrapper must not determine panel width.
+    await expectPanelAligned(page);
     await input.press("Enter");
     expect(await page.evaluate(() => (window as unknown as { __submitted: string[] }).__submitted)).toEqual(["Kraken"]);
 
@@ -143,6 +175,30 @@ test("live krillion.io split .ds-card + form.ds-dock layout works out of the box
     const partyInput = page.locator("form.ds-dock input.ds-input");
     await partyInput.fill("Храбрая сердцем");
     await expect(page.locator("[data-kr2-daily]")).toContainText("Использовать: Brave");
+    await expectPanelAligned(page);
+    const partyOriginal = page.locator(".ds-card .prompt + [data-kr2-prompt-orig]");
+    await expect(partyOriginal).toHaveText("Name a Christmas film");
+    await expect(partyOriginal).toHaveCSS("font-size", "14px");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expectPanelAligned(page);
+    await expect(partyOriginal).toBeVisible();
+    expect(await partyOriginal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+    // A new visible prompt with typographic quotes is translated locally,
+    // preserving the Latin sequence rather than treating it as a digit.
+    await page.locator(".ds-card .prompt").evaluate((el) => { el.textContent = "Name an English word starting with “wr”"; });
+    await expect(page.locator(".ds-card .prompt")).toHaveText("Назовите английское слово, начинающееся на «wr»");
+    await expect(partyOriginal).toHaveText("Name an English word starting with “wr”");
+    for (const [source, translated] of [
+      ["Name an animal whose name starts with P", "Назовите животное, название которого начинается на букву «P»"],
+      ["Name a present-day nationality that ends in -ian (like Canadian)", "Назовите современную национальность, английское название которой оканчивается на «-ian» (например, Canadian)"],
+      ["Name a type of engineering", "Назовите направление инженерного дела"],
+      ["Name a food you’d grate (kinds of cheese count once)", "Назовите продукт, который натирают на тёрке (все виды сыра считаются одним ответом)"],
+    ] as const) {
+      await page.locator(".ds-card .prompt").evaluate((el, text) => { el.textContent = text; }, source);
+      await expect(page.locator(".ds-card .prompt")).toHaveText(translated);
+      await expect(partyOriginal).toHaveText(source);
+    }
   } finally {
     await context.close();
   }

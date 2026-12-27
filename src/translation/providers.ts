@@ -2,6 +2,7 @@
 // executed strictly in the extension background context with bounded timeouts, L2 IDB cache,
 // numeric preservation guards, and automatic failover.
 
+import { ONLINE_PROVIDERS, type OnlineProvider } from "../core/answer-workflow";
 import type { Settings, TranslationProviderId } from "../core/settings";
 import { getCachedTranslation, putCachedTranslation, type StorageBackend } from "../storage/idb";
 
@@ -23,32 +24,58 @@ export type OnlineTranslateResponse = Readonly<{
 }>;
 
 const MAX_TEXT_LENGTH = 1024;
-const PROVIDER_TIMEOUT_MS = 2500;
+const PROVIDER_TIMEOUT_MS = 2500; // Isolated benchmark only.
+const RUNTIME_BUDGET_MS = 1800;
+const RUNTIME_ATTEMPT_MS = 850;
+type FailureReason = "timeout" | "network" | "rate-limit" | "credentials" | "quota" | "unavailable" | "invalid-response";
+type ProviderHealth = Readonly<{ reason: FailureReason; until: number; failures: number }>;
+type ProviderAttempt = Readonly<{ text: string | null; reason: FailureReason; retryAfterMs?: number }>;
 
-const LATIN_PLACEHOLDER_BASE = 99000;
+function responseFailure(response: Response): Pick<ProviderAttempt, "reason" | "retryAfterMs"> {
+  const status = response.status;
+  const reason: FailureReason = status === 429 ? "rate-limit" :
+    status === 401 || status === 403 ? "credentials" :
+    status === 402 || status === 456 ? "quota" : "unavailable";
+  const raw = response.headers.get("Retry-After");
+  const seconds = raw !== null && /^\d+$/u.test(raw) ? Number(raw) * 1000 : NaN;
+  const delay = Number.isFinite(seconds) ? seconds : raw ? Date.parse(raw) - Date.now() : NaN;
+  return { reason, ...(Number.isFinite(delay) ? { retryAfterMs: Math.max(0, Math.min(300_000, delay)) } : {}) };
+}
+
+
+// Digits cause MT engines to treat a protected English letter sequence as a number.
+// Use exclusively alphabetic placeholders; reject corrupt or missing markers instead.
+function latinMarker(index: number): string {
+  let suffix = "";
+  for (let n = index; n >= 0; n = Math.floor(n / 26) - 1) {
+    suffix = String.fromCharCode(65 + n % 26) + suffix;
+  }
+  return `[KRLATIN${suffix}]`;
+}
 
 export function protectLatinPatterns(source: string): { masked: string; tokens: string[] } {
   const tokens: string[] = [];
   const mask = (token: string): string => {
-    const id = LATIN_PLACEHOLDER_BASE + tokens.length;
+    const marker = latinMarker(tokens.length);
     tokens.push(token);
-    return String(id);
+    return marker;
   };
 
-  // 1. Hyphenated suffixes/prefixes like -ing, -ed, -tion, un-, re-
-  let masked = source.replace(/(?<![A-Za-z0-9])(-[A-Za-z]{1,10}|[A-Za-z]{1,10}-)(?![A-Za-z0-9])/g, (m) => mask(m));
-
-  // 2. Quoted Latin letters/words/suffixes in straight or curly quotes: "Q", “snow”, ‘-ing’, 'ed'
-  masked = masked.replace(
-    /["'«»`\u201c\u201d\u2018\u2019]([A-Za-z][A-Za-z-]{0,18}|-[A-Za-z]{1,12})["'«»`\u201c\u201d\u2018\u2019]/g,
+  // Quoted Latin literals first, so a quoted suffix is not masked twice.
+  let masked = source.replace(
+    /["'«»`\u201c\u201d\u2018\u2019\u201e\u201f]([A-Za-z][A-Za-z-]{0,18}|-[A-Za-z]{1,12})["'«»`\u201c\u201d\u2018\u2019\u201e\u201f]/g,
     (_m, inner: string) => mask(inner),
   );
 
-  // 3. Strictly single Latin letter after explicit letter qualifiers (never multi-letter prepositions like "at"/"from" or lowercase article "a")
+  // Bare hyphenated suffixes/prefixes like -ing, -ed, -tion, un-, re-
+  masked = masked.replace(/(?<![A-Za-z0-9])(-[A-Za-z]{1,10}|[A-Za-z]{1,10}-)(?![A-Za-z0-9])/g, (m) => mask(m));
+
+  // Strictly single Latin letters after explicit letter qualifiers.
+  // Never mask prepositions or the lowercase indefinite article "a".
   masked = masked.replace(
     /\b((?:the\s+)?letter|starts?\s+with(?:\s+the\s+letter)?|starting\s+with(?:\s+the\s+letter)?|begins?\s+with(?:\s+the\s+letter)?|beginning\s+with(?:\s+the\s+letter)?|ends?\s+(?:with|in)(?:\s+the\s+letter)?|ending\s+(?:with|in)(?:\s+the\s+letter)?|contains?\s+the\s+letter|containing\s+the\s+letter|without\s+the\s+letter|with\s+double)\s+([A-Za-z])\b(?!['’])/gi,
     (full, prefix: string, letter: string) => {
-      if (letter === "a") return full;
+      if (letter === "a" && !/\bletter$/iu.test(prefix)) return full;
       return `${prefix} ${mask(letter)}`;
     },
   );
@@ -56,17 +83,22 @@ export function protectLatinPatterns(source: string): { masked: string; tokens: 
   return { masked, tokens };
 }
 
-export function restoreLatinPatterns(translated: string, tokens: readonly string[]): string {
+export function restoreLatinPatterns(translated: string, tokens: readonly string[]): string | null {
   if (tokens.length === 0) return translated;
   let out = translated;
   for (let i = 0; i < tokens.length; i += 1) {
-    const placeholder = String(LATIN_PLACEHOLDER_BASE + i);
+    const marker = latinMarker(i);
     const token = tokens[i];
-    if (token !== undefined) {
-      out = out.replaceAll(placeholder, `«${token}»`);
-    }
+    if (token === undefined) return null;
+    const pattern = new RegExp(`\\[${marker.slice(1, -1)}\\]`, "giu");
+    const matches = [...out.matchAll(pattern)];
+    const match = matches[0];
+    if (matches.length !== 1 || !match || match.index === undefined) return null;
+    // A numeric label immediately before a Latin literal changes the actual constraint.
+    if (/(?:^|[^\p{L}])(?:цифр[а-яё]*|числ[а-яё]+)\s*["«“‘']?\s*$/iu.test(out.slice(0, match.index))) return null;
+    out = out.replace(pattern, `«${token}»`);
   }
-  return out;
+  return /\[KRLATIN[A-Z]+\]/iu.test(out) ? null : out;
 }
 
 function numericTokens(text: string): string[] {
@@ -182,6 +214,7 @@ export async function translateWithDeepL(
   apiKey: string,
   signal: AbortSignal,
   fetchImpl: typeof fetch = globalThis.fetch,
+  context?: string,
 ): Promise<string | null> {
   const key = apiKey.trim();
   if (!key) return null;
@@ -198,6 +231,7 @@ export async function translateWithDeepL(
       text: [text],
       source_lang: sourceLang.toUpperCase(),
       target_lang: targetLang.toUpperCase(),
+      ...(context ? { context } : {}),
     }),
     signal,
   });
@@ -286,7 +320,87 @@ export function providerDisplayName(id: string): string {
 }
 
 export class OnlineTranslationBroker {
-  private readonly cooldownUntil = new Map<string, number>();
+  private readonly activeAttempts = new Map<OnlineProvider, number>();
+  private readonly health = new Map<OnlineProvider, ProviderHealth>();
+  private healthGeneration = 0;
+  private readonly lastSuccess = new Map<string, OnlineProvider>();
+
+  // Only runtime state: no text, credentials, URLs or provider response bodies.
+  status(settings: Settings): Readonly<{ preferred: OnlineProvider | null; next: OnlineProvider | null; active: OnlineProvider | null; failures: readonly { provider: OnlineProvider; reason: FailureReason; retryInMs: number }[] }> {
+    const order = resolveOnlineProviderOrder(settings);
+    const now = Date.now();
+    const available = (id: OnlineProvider) => (this.health.get(id)?.until ?? 0) <= now;
+    const last = this.lastSuccess.get("ru-en") ?? this.lastSuccess.get("en-ru");
+    return {
+      preferred: order[0] ?? null,
+      next: order.find(available) ?? null,
+      active: last && order.includes(last) && available(last) ? last : null,
+      failures: [...this.health].filter(([id, state]) => order.includes(id) && state.until > now)
+        .map(([provider, state]) => ({ provider, reason: state.reason, retryInMs: state.until - now })),
+    };
+  }
+
+  resetHealth(): void {
+    this.healthGeneration += 1;
+    this.health.clear();
+    this.lastSuccess.clear();
+  }
+
+  private failed(id: OnlineProvider, result: ProviderAttempt, generation: number): void {
+    if (generation !== this.healthGeneration) return;
+    const failures = (this.health.get(id)?.failures ?? 0) + 1;
+    const base = result.reason === "credentials" || result.reason === "quota" ? 300_000 :
+      result.reason === "rate-limit" ? 60_000 : 15_000;
+    const pause = Math.min(300_000, Math.max(base * 2 ** Math.min(failures - 1, 4), result.retryAfterMs ?? 0));
+    this.health.set(id, { reason: result.reason, until: Date.now() + pause, failures });
+  }
+
+  private attempt(
+    id: OnlineProvider,
+    signal: AbortSignal,
+    milliseconds: number,
+    run: (signal: AbortSignal, fetcher: typeof fetch) => Promise<string | null>,
+  ): Promise<ProviderAttempt> {
+    if (signal.aborted) return Promise.resolve({ text: null, reason: "network" });
+    this.activeAttempts.set(id, (this.activeAttempts.get(id) ?? 0) + 1);
+    const controller = new AbortController();
+    return new Promise((resolve) => {
+      let finished = false;
+      let failure: Pick<ProviderAttempt, "reason" | "retryAfterMs"> = { reason: "invalid-response" };
+      const finish = (result: ProviderAttempt) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+        resolve(result);
+      };
+      const cancel = () => {
+        finish({ text: null, reason: "network" });
+        controller.abort();
+      };
+      const timer = setTimeout(() => {
+        finish({ text: null, reason: "timeout" });
+        controller.abort();
+      }, milliseconds);
+      signal.addEventListener("abort", cancel, { once: true });
+      const fetcher: typeof fetch = async (input, init) => {
+        const response = await this.fetchImpl(input, init);
+        if (!response.ok) failure = responseFailure(response);
+        return response;
+      };
+      // The slot stays busy until the actual asynchronous operation settles,
+      // even if an adapter ignores abort. A late value cannot win the race.
+      void Promise.resolve().then(() => controller.signal.aborted ? null : run(controller.signal, fetcher)).then(
+        (text) => finish({ text, ...failure }),
+        () => finish({ text: null, reason: "network" }),
+      ).finally(() => {
+        const count = (this.activeAttempts.get(id) ?? 1) - 1;
+        if (count <= 0) this.activeAttempts.delete(id);
+        else this.activeAttempts.set(id, count);
+      });
+      if (signal.aborted) cancel();
+    });
+  }
 
   constructor(
     private readonly getSettings: () => Promise<Settings>,
@@ -294,7 +408,7 @@ export class OnlineTranslationBroker {
     private readonly backend?: StorageBackend,
   ) {}
 
-  async translate(raw: unknown, signal: AbortSignal): Promise<OnlineTranslateResponse> {
+  async translate(raw: unknown, signal: AbortSignal, benchmark = false): Promise<OnlineTranslateResponse> {
     if (signal.aborted || typeof raw !== "object" || raw === null) {
       return { text: null, provider: "", cached: false };
     }
@@ -308,28 +422,43 @@ export class OnlineTranslationBroker {
       return { text: null, provider: "", cached: false };
     }
 
+    const start = performance.now();
+    const generation = this.healthGeneration;
     const settings = await this.getSettings();
     if (!settings.enabled || (!settings.autoTranslateOnline && !settings.remoteMyMemory) || signal.aborted) {
       return { text: null, provider: "", cached: false };
     }
 
-    const providers = resolveOnlineProviderOrder(settings);
+    const requested = msg.compareProvider;
+    const comparison = requested !== undefined;
+    if (comparison && ((!benchmark && (sourceLang !== "ru" || targetLang !== "en")) ||
+        !settings.autoTranslateOnline || settings.providerStrategy !== "compare" ||
+        !ONLINE_PROVIDERS.includes(requested as OnlineProvider) ||
+        !settings.compareProviders.includes(requested as OnlineProvider))) return { text: null, provider: "", cached: false };
+    const providers = comparison ? [requested as OnlineProvider].filter((id) =>
+      (id !== "deepl" || !!settings.deeplApiKey) &&
+      (id !== "yandex" || !!settings.yandexApiKey) &&
+      (id !== "libretranslate" || isAllowedLibreUrl(settings.libreUrl))) : resolveOnlineProviderOrder(settings);
+    const questionContext = settings.shareQuestionContext && sourceLang === "ru" && targetLang === "en" &&
+      typeof msg.questionContext === "string" ? msg.questionContext.trim().slice(0, 1024) : "";
     if (providers.length === 0) return { text: null, provider: "", cached: false };
 
     const cacheKeyBase = {
       sourceLang,
       targetLang,
-      textNorm: text.toLowerCase(),
-      contextCategory,
+      textNorm: sourceLang === "en" && targetLang === "ru" ? text : text.toLowerCase(),
+      // Do not reuse question translations created with old numeric markers.
+      contextCategory: sourceLang === "en" && targetLang === "ru" ? `${contextCategory}:latin-v2` : contextCategory,
     };
 
-    // Check L2 cache for any eligible provider first
+    // Do not persist or reuse translations made with explicit question context.
     for (const providerId of providers) {
+      if (benchmark || (providerId === "deepl" && questionContext)) continue;
       const hit = await getCachedTranslation(
         { ...cacheKeyBase, providerId },
         { backend: this.backend },
       ).catch(() => null);
-      if (hit !== null && !signal.aborted) {
+      if (hit !== null && !signal.aborted && generation === this.healthGeneration) {
         return { text: hit, provider: providerId, cached: true };
       }
     }
@@ -340,69 +469,46 @@ export class OnlineTranslationBroker {
         : { masked: text, tokens: [] as string[] };
     const queryText = protectedInput.masked;
 
-    const now = Date.now();
-    for (const providerId of providers) {
-      if (signal.aborted) break;
-      const blockedUntil = this.cooldownUntil.get(providerId) ?? 0;
-      if (blockedUntil > now) continue;
-
-      const deadline = AbortSignal.any([signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)]);
-      let candidate: string | null = null;
-      try {
-        if (providerId === "google") {
-          candidate = await translateWithGoogle(queryText, sourceLang, targetLang, deadline, this.fetchImpl);
-        } else if (providerId === "mymemory") {
-          candidate = await translateWithMyMemory(queryText, sourceLang, targetLang, deadline, this.fetchImpl);
-        } else if (providerId === "yandex") {
-          candidate = await translateWithYandex(
-            queryText,
-            sourceLang,
-            targetLang,
-            settings.yandexApiKey,
-            settings.yandexFolderId,
-            deadline,
-            this.fetchImpl,
-          );
-        } else if (providerId === "deepl") {
-          candidate = await translateWithDeepL(
-            queryText,
-            sourceLang,
-            targetLang,
-            settings.deeplApiKey,
-            deadline,
-            this.fetchImpl,
-          );
-        } else if (providerId === "libretranslate") {
-          candidate = await translateWithLibreTranslate(
-            queryText,
-            sourceLang,
-            targetLang,
-            settings.libreUrl,
-            settings.libreApiKey,
-            deadline,
-            this.fetchImpl,
-          );
+    const budget = benchmark ? PROVIDER_TIMEOUT_MS : Math.max(1, Math.min(
+      comparison ? 700 : RUNTIME_BUDGET_MS,
+      typeof msg.budgetMs === "number" && Number.isFinite(msg.budgetMs) ? Math.floor(msg.budgetMs) : RUNTIME_BUDGET_MS,
+    ));
+    const deadline = start + budget;
+    const available = (id: OnlineProvider) =>
+      (benchmark || (this.health.get(id)?.until ?? 0) <= Date.now()) &&
+      (this.activeAttempts.get(id) ?? 0) < (comparison ? 1 : 2);
+    const candidates = providers.filter(available);
+    for (const [index, providerId] of candidates.entries()) {
+      if (signal.aborted || generation !== this.healthGeneration) break;
+      if (!available(providerId)) continue;
+      const remaining = Math.floor(deadline - performance.now());
+      if (remaining <= 0) break;
+      const eligibleCount = candidates.slice(index).filter(available).length;
+      const slice = Math.max(1, Math.min(benchmark ? PROVIDER_TIMEOUT_MS : RUNTIME_ATTEMPT_MS,
+        Math.floor(remaining / Math.max(1, eligibleCount))));
+      const result = await this.attempt(providerId, signal, slice, (attemptSignal, fetcher) => {
+        switch (providerId) {
+          case "google": return translateWithGoogle(queryText, sourceLang, targetLang, attemptSignal, fetcher);
+          case "mymemory": return translateWithMyMemory(queryText, sourceLang, targetLang, attemptSignal, fetcher);
+          case "yandex": return translateWithYandex(queryText, sourceLang, targetLang, settings.yandexApiKey, settings.yandexFolderId, attemptSignal, fetcher);
+          case "deepl": return translateWithDeepL(queryText, sourceLang, targetLang, settings.deeplApiKey, attemptSignal, fetcher, questionContext || undefined);
+          case "libretranslate": return translateWithLibreTranslate(queryText, sourceLang, targetLang, settings.libreUrl, settings.libreApiKey, attemptSignal, fetcher);
         }
-      } catch {
-        candidate = null;
-      }
-
-      if (signal.aborted) return { text: null, provider: "", cached: false };
-
-      const restored = candidate !== null ? restoreLatinPatterns(candidate, protectedInput.tokens) : null;
+      });
+      if (signal.aborted || generation !== this.healthGeneration) break;
+      const restored = result.text !== null ? restoreLatinPatterns(result.text, protectedInput.tokens) : null;
       const valid = sanitizeTranslationOutput(text, restored, sourceLang, targetLang);
       if (valid !== null) {
-        this.cooldownUntil.delete(providerId);
-        void putCachedTranslation(
-          { ...cacheKeyBase, providerId },
-          valid,
-          { backend: this.backend },
+        if (!benchmark) {
+          this.health.delete(providerId);
+          this.lastSuccess.set(`${sourceLang}-${targetLang}`, providerId);
+        }
+        if (!benchmark && !(providerId === "deepl" && questionContext)) void putCachedTranslation(
+          { ...cacheKeyBase, providerId }, valid, { backend: this.backend },
         ).catch(() => {});
         return { text: valid, provider: providerId, cached: false };
       }
-
-      // Brief 15-second cooldown on failed/rate-limited provider so failover stays snappy.
-      this.cooldownUntil.set(providerId, Date.now() + 15_000);
+      if (!benchmark) this.failed(providerId, result, generation);
     }
 
     return { text: null, provider: "", cached: false };

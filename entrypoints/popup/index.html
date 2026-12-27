@@ -32,6 +32,39 @@
             <option value="native">Встроенный переводчик браузера</option>
           </select>
         </label>
+        <div id="provider-key-box" class="provider-key-box" hidden>
+          <button id="edit-provider-keys" type="button" aria-controls="provider-key-fields" aria-expanded="false" hidden>Изменить ключ</button>
+          <div id="provider-key-fields" class="provider-key-fields" hidden>
+            <div class="provider-key-group" data-provider-key-group="yandex" hidden>
+              <label class="field">
+                <span>Yandex Cloud API-ключ</span>
+                <input id="yandex-api-key" type="password" autocomplete="off" spellcheck="false" maxlength="256" placeholder="AQVN...">
+              </label>
+              <label class="field">
+                <span>Folder ID (необязательно)</span>
+                <input id="yandex-folder-id" type="text" autocomplete="off" spellcheck="false" maxlength="128">
+              </label>
+            </div>
+            <div class="provider-key-group" data-provider-key-group="deepl" hidden>
+              <label class="field">
+                <span>DeepL API-ключ (Free / Pro)</span>
+                <input id="deepl-api-key" type="password" autocomplete="off" spellcheck="false" maxlength="256">
+              </label>
+            </div>
+            <div class="provider-key-group" data-provider-key-group="libretranslate" hidden>
+              <label class="field">
+                <span>LibreTranslate URL</span>
+                <input id="libre-url" type="url" autocomplete="off" spellcheck="false" maxlength="256" placeholder="https://libretranslate.com/translate">
+              </label>
+              <label class="field">
+                <span>API-ключ (необязательно)</span>
+                <input id="libre-api-key" type="password" autocomplete="off" spellcheck="false" maxlength="256">
+              </label>
+            </div>
+            <button id="save-provider-keys" class="primary" type="button">Сохранить</button>
+            <small id="provider-key-status" role="status">Ключи хранятся локально.</small>
+          </div>
+        </div>
         <div id="popup-bergamot-box" class="popup-offline-box" hidden>
           <span id="popup-bergamot-status">Офлайн-модели: проверка…</span>
           <button id="popup-bergamot-download" type="button">Скачать офлайн-модели (RU↔EN)</button>
@@ -44,10 +77,36 @@
             <option value="original">Только оригинал (EN)</option>
           </select>
         </label>
+        <label class="field">Режим ответа
+          <select id="answer-mode" disabled>
+            <option value="auto">Авто</option><option value="translate">Перевод</option>
+            <option value="transliterate">Транслитерация</option><option value="original">Без преобразования</option>
+          </select>
+        </label>
+        <label class="field">Стратегия перевода
+          <select id="provider-strategy" disabled>
+            <option value="fallback">Один / резервный</option><option value="compare">Параллельное сравнение</option>
+          </select>
+        </label>
+        <small>При сбое — следующий доступный сервис; автовозврат к основному после паузы.</small>
+        <div id="compare-settings" hidden>
+          <small>Введённый ответ будет передан каждому выбранному онлайн-сервису. Не более двух.</small>
+          <label class="field">Переводчик 1
+            <select id="compare-provider-1" disabled><option value="">Не выбран</option><option value="google">Google</option><option value="mymemory">MyMemory</option><option value="deepl">DeepL</option><option value="yandex">Yandex</option><option value="libretranslate">LibreTranslate</option></select>
+          </label>
+          <label class="field">Переводчик 2
+            <select id="compare-provider-2" disabled><option value="">Не выбран</option><option value="google">Google</option><option value="mymemory">MyMemory</option><option value="deepl">DeepL</option><option value="yandex">Yandex</option><option value="libretranslate">LibreTranslate</option></select>
+          </label>
+          <label class="field">Выбор варианта
+            <select id="selection-policy" disabled><option value="auto">Авто при однозначности</option><option value="manual">Всегда вручную</option></select>
+          </label>
+          <small id="compare-status" role="status"></small>
+          <small>Замер скорости и качества — в полных настройках.</small>
+        </div>
       </section>
       <div class="row popup-actions">
         <button id="check-status-btn" type="button">Проверить</button>
-        <button id="open-options" class="primary" type="button">Ключи и настройки</button>
+        <button id="open-options" class="primary" type="button">Настройки</button>
       </div>
       <div class="status-bar">
         <p id="status" role="status">Загрузка…</p>

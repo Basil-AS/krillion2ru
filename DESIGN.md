@@ -22,6 +22,8 @@ Design for the actual mobile browser from the beginning. Keep the question, nati
 
 ## Visual system
 
+- Localized site-menu labels use a reversible Cyrillic-capable system font, tighter letter spacing, comfortable line height and wrapping while retaining native color, font size, controls, icons and layout. Compound card headings and descriptions are translated only on the static menu surface; unrelated text retains its native styles.
+
 Use native system font, inherited game styles and CSS custom properties with conservative fallback. Support light/dark and prefers-color-scheme, high contrast, reduced motion, browser zoom 80–200%, 320 px viewport. Icons use a consistent 16–18 px stroke system and accessible labels. Focus rings visible; 44 px touch target where space allows, compact desktop spacing. Contrast meets WCAG 2.2 AA for extension-owned UI. Use semantic buttons, aria-live for translation state (not every keystroke), no color-only meaning. Russian text expansion must not clip or overlap timer. No layout shifts caused by asynchronously inserting controls.
 
 ## States and failure

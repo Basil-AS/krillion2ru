@@ -1,6 +1,8 @@
 // Content-script client for the multi-provider background translator (kr2-translate-v1).
 // Supports both EN->RU (questions) and RU->EN (answers) with tab-local L1 LRU cache.
 
+import type { OnlineProvider } from "../core/answer-workflow";
+import type { MeasuredTranslation } from "./candidates";
 import { browser } from "wxt/browser";
 import { type LangCode, ONLINE_TRANSLATE_PORT, type OnlineTranslateResponse } from "./providers";
 
@@ -12,6 +14,9 @@ function callPort(
   text: string,
   contextCategory: string,
   signal: AbortSignal,
+  compareProvider?: OnlineProvider,
+  questionContext?: string,
+  budgetMs?: number,
 ): Promise<OnlineTranslateResponse> {
   if (signal.aborted || !text.trim() || text.length > 1024) {
     return Promise.resolve({ text: null, provider: "", cached: false });
@@ -51,7 +56,7 @@ function callPort(
       if (signal.aborted) finish({ text: null, provider: "", cached: false });
       else {
         try {
-          port.postMessage({ sourceLang, targetLang, text, contextCategory });
+          port.postMessage({ sourceLang, targetLang, text, contextCategory, compareProvider, questionContext, budgetMs });
         } catch {
           finish({ text: null, provider: "", cached: false });
         }
@@ -72,7 +77,7 @@ export class OnlineTranslationClient {
     text: string,
     contextCategory = "general",
   ): Readonly<{ text: string; provider: string }> | null {
-    const key = JSON.stringify([sourceLang, targetLang, text.trim().toLowerCase(), contextCategory]);
+    const key = JSON.stringify([sourceLang, targetLang, sourceLang === "en" && targetLang === "ru" ? text.trim() : text.trim().toLowerCase(), contextCategory]);
     const entry = this.cache.get(key);
     if (!entry) return null;
     this.cache.delete(key);
@@ -87,14 +92,17 @@ export class OnlineTranslationClient {
     text: string,
     contextCategory: string,
     signal: AbortSignal,
+    questionContext?: string,
+    budgetMs?: number,
   ): Promise<Readonly<{ text: string; provider: string }> | null> {
     if (signal.aborted || !text.trim()) return null;
-    const hit = this.cached(sourceLang, targetLang, text, contextCategory);
+    const hit = questionContext ? null : this.cached(sourceLang, targetLang, text, contextCategory);
     if (hit) return hit;
     const gen = this.generation;
-    const res = await callPort(sourceLang, targetLang, text, contextCategory, signal);
+    const res = await callPort(sourceLang, targetLang, text, contextCategory, signal, undefined, questionContext, budgetMs);
     if (res.text === null || signal.aborted || gen !== this.generation) return null;
-    const key = JSON.stringify([sourceLang, targetLang, text.trim().toLowerCase(), contextCategory]);
+    if (questionContext) return { text: res.text, provider: res.provider };
+    const key = JSON.stringify([sourceLang, targetLang, sourceLang === "en" && targetLang === "ru" ? text.trim() : text.trim().toLowerCase(), contextCategory]);
     this.cache.delete(key);
     this.cache.set(key, { text: res.text, provider: res.provider, expires: Date.now() + 600_000 });
     while (this.cache.size > 128) {
@@ -103,6 +111,18 @@ export class OnlineTranslationClient {
       this.cache.delete(oldest);
     }
     return { text: res.text, provider: res.provider };
+  }
+
+  async compare(text: string, category: string, providers: readonly OnlineProvider[], signal: AbortSignal, questionContext?: string): Promise<MeasuredTranslation[]> {
+    const gen = this.generation;
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(800)]);
+    const results = await Promise.all([...new Set(providers)].slice(0, 2).map(async (provider): Promise<MeasuredTranslation | null> => {
+      const start = performance.now();
+      const result = await callPort("ru", "en", text, category, deadline, provider, questionContext, 700);
+      return result.text && result.provider === provider
+        ? { text: result.text, provider, elapsedMs: performance.now() - start } : null;
+    }));
+    return signal.aborted || gen !== this.generation ? [] : results.filter((result): result is MeasuredTranslation => result !== null);
   }
 
   reset(): void {

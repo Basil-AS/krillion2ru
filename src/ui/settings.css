@@ -284,13 +284,52 @@ body.popup .status-bar {
   gap: 2px;
 }
 
+.provider-key-box,
+.provider-key-fields,
+.provider-key-group {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.provider-key-box[hidden],
+.provider-key-box [hidden] {
+  display: none;
+}
+
+.provider-key-fields {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.provider-key-fields input {
+  width: 100%;
+  min-width: 0;
+}
+
+body.popup .provider-key-fields {
+  padding: 6px;
+  gap: 5px;
+  border-radius: 6px;
+}
+
+body.popup .provider-key-fields input {
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
 @media (pointer: coarse) {
   label.toggle,
   button,
   select,
   body.popup label.toggle,
   body.popup button,
-  body.popup select {
+  body.popup select,
+  .provider-key-fields input,
+  body.popup .provider-key-fields input {
     min-height: 44px;
   }
   input[type="checkbox"],
@@ -307,3 +346,15 @@ body.popup .status-bar {
     scroll-behavior: auto;
   }
 }
+
+#compare-settings:not([hidden]), #hotkey-settings, #benchmark-results:not(:empty) {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px;
+  min-width: 0;
+}
+#benchmark-results details { min-width: 0; overflow-wrap: anywhere; }
+#benchmark-results summary { cursor: pointer; font-weight: 600; }
+#benchmark-results details p { padding: 6px 0; font-size: 13px; }

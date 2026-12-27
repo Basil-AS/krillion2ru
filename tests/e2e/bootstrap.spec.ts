@@ -19,9 +19,18 @@ test("installed MV3 extension handles native controls, remounts and disable", as
       route.fulfill({ contentType: "text/html", body: fixture }),
     );
     const page = await context.newPage();
+    await page.setViewportSize({ width: 320, height: 640 });
     await page.goto("https://krillion.io/");
     await expect(page.locator("#native")).toHaveText("Ежедневная игра");
     await expect(page.locator("#packs")).toContainText("Тематические наборы");
+    await expect(page.locator("#menu-localized")).toHaveText("Тематические наборы");
+    await expect(page.locator("#menu-localized")).toHaveCSS("font-family", /system-ui/);
+    await expect(page.locator("#menu-localized")).not.toHaveCSS("letter-spacing", "3px");
+    await expect(page.locator("#menu-merch")).toContainText("Мерч");
+    await expect(page.locator("#menu-merch")).toContainText("Футболки, свитшоты и кепки");
+    await expect(page.locator("#menu-merch")).toHaveAttribute("href", "/merch");
+    await expect(page.locator("#menu-original")).toHaveCSS("letter-spacing", "3px");
+    expect(await page.locator("#site-menu").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await expect(page.locator("#live")).toHaveText("Settings");
     await expect(page.getByRole("main")).toContainText("Name a movie");
     await expect(page.locator("#answer")).toHaveValue("Example");
@@ -55,6 +64,10 @@ test("installed MV3 extension handles native controls, remounts and disable", as
     await expect(toggle).toBeChecked();
     await toggle.uncheck();
     await expect(page.locator("#new-archive")).toHaveText("Archive");
+    await expect(page.locator("#menu-localized")).toHaveText("THEMED PACKS");
+    await expect(page.locator("#menu-localized")).toHaveCSS("letter-spacing", "3px");
+    await expect(page.locator("#menu-localized")).toHaveCSS("font-family", "monospace");
+    await expect(page.locator("#menu-merch")).toContainText("Tees, sweats & caps");
     await toggle.check();
     await expect(page.locator("#new-archive")).toHaveText("Архив");
     await page.locator("#new-archive").evaluate((element) => { element.setAttribute("aria-live", "polite"); });

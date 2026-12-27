@@ -364,7 +364,7 @@ def main():
                   input.value = 'Храбрая сердцем';
                   input.dispatchEvent(new Event('input', {bubbles:true}));
                 """)
-                selector = "[data-kr2-daily] button:nth-of-type(2)"
+                selector = "[data-kr2-preview]"
                 expect_text(selector, "Использовать: Brave")
                 assert execute("return document.querySelector('.ds-input').value") == "Храбрая сердцем"
                 execute("document.querySelector(arguments[0]).click()", selector)
@@ -425,6 +425,38 @@ def main():
                          "Trusted insert did not update the native input")
                 assert execute("return document.querySelector('.ds-dive-btn').dataset.count || null") is None
                 expect_text("#clock", "20")
+                # Use the stable extension-owned semantic hook, not a button
+                # ordinal. Verify the added local transliteration workflow in
+                # the installed Firefox Desktop and Android package.
+                open_settings()
+                wait_for(lambda: execute("return document.querySelector('#answer-mode')?.disabled === false"), "Answer mode setting not ready")
+                execute("""
+                  const select = document.querySelector('#answer-mode');
+                  select.value = 'transliterate';
+                  select.dispatchEvent(new Event('change', {bubbles:true}));
+                """)
+                wait_for(lambda: execute("return document.querySelector('#answer-mode')?.value === 'transliterate' && !document.querySelector('#answer-mode').disabled"), "Mode update failed")
+                open_game(daily_url)
+                expect_text(".prompt", "Назовите фильм с женщиной в главной роли (не менее 2,000 голосов на IMDb)")
+                execute("""
+                  const input = document.querySelector('.ds-input');
+                  input.value = 'Щука';
+                  input.dispatchEvent(new Event('input', {bubbles:true}));
+                """)
+                expect_text("[data-kr2-answer-mode]", "Транслит")
+                expect_text(selector, "Транслит: Shchuka")
+                assert execute("return document.querySelector('.ds-input').value") == "Щука"
+                assert execute("return document.querySelector('.ds-dive-btn').dataset.count || null") is None
+                open_settings()
+                wait_for(lambda: execute("return document.querySelector('#answer-mode')?.disabled === false"), "Answer mode setting not ready")
+                execute("""
+                  const select = document.querySelector('#answer-mode');
+                  select.value = 'auto';
+                  select.dispatchEvent(new Event('change', {bubbles:true}));
+                """)
+                wait_for(lambda: execute("return document.querySelector('#answer-mode')?.value === 'auto' && !document.querySelector('#answer-mode').disabled"), "Mode update failed")
+                open_game(daily_url)
+                expect_text(".prompt", "Назовите фильм с женщиной в главной роли (не менее 2,000 голосов на IMDb)")
                 execute("document.querySelector('.prompt').textContent = 'Name a country that ends in X'")
                 expect_text(".prompt", "Name a country that ends in X")
                 open_settings()
@@ -433,7 +465,7 @@ def main():
                 wait_for(lambda: execute("return !document.querySelector('[data-kr2-daily]')"), "Daily controls not removed")
                 if android:
                     expect_text(".prompt", "Name a movie starring a woman (2,000+ IMDb votes)")
-                print("PASS: experimental Daily template, explicit trusted insert, unknown constraint, no submission, opt-out")
+                print("PASS: experimental Daily template, explicit trusted insert, local transliteration, unknown constraint, no submission, opt-out")
             finally:
                 if session:
                     try:

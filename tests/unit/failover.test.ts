@@ -98,6 +98,23 @@ describe("bounded translation failover", () => {
     expect(await chain.translate(request, signal())).toEqual({ provider: "a", text: "recovered" });
   });
 
+  it("delegates the larger budget and individual circuit state to a composite broker", async () => {
+    const online = {
+      id: "online", privacy: "remote" as const, managesHealth: true, budgetWeight: 3,
+      ready: () => true,
+      translate: vi.fn(async (_request: typeof request, _signal: AbortSignal, _budgetMs: number): Promise<string | null> => null),
+    };
+    const local = provider("local", null);
+    const chain = new TranslationFailover([online, local]);
+    const consent = new Set(["online"]);
+    await chain.translate(request, signal(), consent, 1800);
+    await chain.translate(request, signal(), consent, 1800);
+    online.translate.mockResolvedValueOnce("recovered");
+    expect(await chain.translate(request, signal(), consent, 1800)).toEqual({ provider: "online", text: "recovered" });
+    expect(online.translate).toHaveBeenCalledTimes(3);
+    expect(online.translate.mock.calls[0]?.[2]).toBeGreaterThan(1200);
+  });
+
   it("returns unavailable within the total budget if all providers hang", async () => {
     vi.useFakeTimers();
     const a = provider("a", null);
