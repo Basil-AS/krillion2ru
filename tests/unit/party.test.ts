@@ -51,6 +51,8 @@ describe("route registry and Puffer Party translation", () => {
       "передавай фугу · не дай ей лопнуть у тебя",
     );
     expect(translatePartyText("GOT IT")).toBe("Понятно");
+    expect(translatePartyText("3/4 · IN THE LOBBY")).toBe("3/4 · в лобби");
+    expect(translatePartyText("4/6 · PLAYING")).toBe("4/6 · в игре");
     expect(translatePartyText("Waiting for host")).toBe("Ожидание ведущего");
     expect(translatePartyText("Round 2 of 5")).toBe("Раунд 2 из 5");
     expect(translatePartyText("Name a Pixar movie")).toBe("Назовите мультфильм Pixar");
