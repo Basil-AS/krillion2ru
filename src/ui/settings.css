@@ -280,13 +280,6 @@ select {
   cursor: pointer;
 }
 
-select:hover:not(:disabled),
-input[type="text"]:hover:not(:disabled),
-input[type="password"]:hover:not(:disabled),
-input[type="url"]:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
 button {
   width: auto;
   cursor: pointer;
@@ -295,23 +288,9 @@ button {
   box-shadow: var(--shadow-sm);
 }
 
-button:hover:not(:disabled) {
-  background: var(--surface-alt);
-  border-color: var(--accent);
-}
-
-button:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
 button.primary {
   background: var(--accent);
   color: var(--accent-text);
-  border-color: transparent;
-}
-
-button.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
   border-color: transparent;
 }
 
@@ -319,10 +298,6 @@ button.danger {
   color: var(--danger);
   border-color: var(--danger);
   background: var(--surface);
-}
-
-button.danger:hover:not(:disabled) {
-  background: var(--danger-soft);
 }
 
 button:disabled,
@@ -647,6 +622,31 @@ body.popup .status-bar {
   border-radius: 9px;
 }
 
+select:hover:not(:disabled),
+input[type="text"]:hover:not(:disabled),
+input[type="password"]:hover:not(:disabled),
+input[type="url"]:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:hover:not(:disabled) {
+  background: var(--surface-alt);
+  border-color: var(--accent);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: transparent;
+}
+
+button.danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
 @media (pointer: coarse) {
   label.toggle,
   button,
@@ -663,14 +663,21 @@ body.popup .status-bar {
     width: 40px;
     height: 24px;
   }
-  input[type="checkbox"]::after,
+  input[type="checkbox"]::after {
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+  }
+  input[type="checkbox"]:checked::after {
+    transform: translateX(16px);
+  }
   body.popup input[type="checkbox"]::after {
     top: 2px;
     left: 2px;
     width: 18px;
     height: 18px;
   }
-  input[type="checkbox"]:checked::after,
   body.popup input[type="checkbox"]:checked::after {
     transform: translateX(16px);
   }
