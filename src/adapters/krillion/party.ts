@@ -112,6 +112,12 @@ export function translatePartyText(source: string): string {
     const start = source.indexOf(trimmed);
     return `${source.slice(0, start)}от ${sizeMatch[1]} до ${sizeMatch[2]} игроков${source.slice(start + trimmed.length)}`;
   }
+  const roomStatusMatch = /^(\d+\/\d+)\s*·\s*(in the lobby|playing)$/i.exec(trimmed);
+  if (roomStatusMatch?.[1] && roomStatusMatch[2]) {
+    const stateLabel = roomStatusMatch[2].toLowerCase() === "playing" ? "в игре" : "в лобби";
+    const start = source.indexOf(trimmed);
+    return `${source.slice(0, start)}${roomStatusMatch[1]} · ${stateLabel}${source.slice(start + trimmed.length)}`;
+  }
   const roundMatch = /^Round\s+(\d+)(?:\s+of\s+(\d+))?$/i.exec(trimmed);
   if (roundMatch?.[1]) {
     const label = roundMatch[2] ? `Раунд ${roundMatch[1]} из ${roundMatch[2]}` : `Раунд ${roundMatch[1]}`;

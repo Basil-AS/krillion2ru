@@ -1,7 +1,7 @@
 import { translateMenuLabel, translateNavigationAriaLabel, translateNavigationLabel } from "../../i18n/navigation";
 
-const ROOT = 'nav, [role="navigation"], #site-menu, .ds-intro-inner, .ds-tagline, .ds-subline, .ds-hud, .ds-dock, .ds-card';
-const CONTROL = 'a[href], button, [role="link"], [role="button"], .ds-hud .label, .ds-prompt-count, .ds-card .rnd, .ds-card .hint, .ds-tagline, .ds-subline, #site-menu h2, #site-menu p';
+const ROOT = 'nav, [role="navigation"], #site-menu, .ds-intro-inner, .ds-tagline, .ds-subline, .ds-boot-title, .ds-boot-msg, .ds-next-btn, .hub-sub, .hub-back, .btn-quiet, .ds-hud, .ds-dock, .ds-card';
+const CONTROL = 'a[href], button, [role="link"], [role="button"], .ds-hud .label, .ds-prompt-count, .ds-card .rnd, .ds-card .hint, .ds-tagline, .ds-subline, .ds-boot-title, .ds-boot-msg, .hub-sub, #site-menu h2, #site-menu p';
 // Only localized site-menu text receives Cyrillic-friendly typography. Do not
 // alter dimensions, controls, icons, native colors or untranslated elements.
 const MENU_TEXT_STYLE = [
