@@ -1,3 +1,4 @@
+import { runBenchmark } from "../src/translation/benchmark";
 import { browser } from "wxt/browser";
 import { readSettings, SETTINGS_KEY } from "../src/core/settings";
 import { clearTranslationCache, deleteBergamotPair, listInstalledBergamotPairs } from "../src/storage/idb";
@@ -24,7 +25,7 @@ export default defineBackground(() => {
       await browser.permissions.contains(consent);
   });
 
-  const onlineBroker = new OnlineTranslationBroker(getSettings);
+  const onlineBroker = new OnlineTranslationBroker(getSettings, (input, init) => globalThis.fetch(input, init));
 
   const bergamotEngine = new LocalBergamotEngine();
   const bergamotBroker = new BergamotBroker(async () => {
@@ -136,6 +137,7 @@ export default defineBackground(() => {
     }
   });
 
+  let benchmarkRunning = false;
   browser.runtime.onMessage.addListener((message, sender) => {
     if (
       sender.id !== browser.runtime.id ||
@@ -163,6 +165,18 @@ export default defineBackground(() => {
     }
     if (type === "cache-clear") {
       return clearTranslationCache().then(() => ({ ok: true }), () => ({ ok: false }));
+    }
+    if (type === "provider-benchmark") {
+      if (benchmarkRunning) return Promise.resolve({ results: [] });
+      benchmarkRunning = true;
+      return (async () => {
+        try {
+          const settings = await getSettings();
+          if (!settings.enabled || !settings.autoTranslateOnline || settings.providerStrategy !== "compare") return { results: [] };
+          return { results: await runBenchmark(onlineBroker, settings.compareProviders,
+            (message as { extended?: unknown }).extended === true, AbortSignal.timeout(120_000)) };
+        } finally { benchmarkRunning = false; }
+      })();
     }
     if (type === "provider-health-check") {
       const probeNetwork = Boolean((message as { probeNetwork?: unknown }).probeNetwork);

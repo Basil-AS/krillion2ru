@@ -30,6 +30,7 @@ export default defineContentScript({
       if (disposed) return;
       const settings = readSettings(value);
       localizer.setEnabled(settings.enabled);
+      daily.setWorkflow(settings);
       daily.setDisplayMode(settings.displayMode);
       daily.setBergamotEnabled(
         settings.enabled && settings.experimentalDaily &&
@@ -38,8 +39,7 @@ export default defineContentScript({
       daily.setOnlineEnabled(
         settings.enabled && settings.experimentalDaily &&
         settings.autoTranslateOnline &&
-        settings.provider !== "bergamot" &&
-        settings.provider !== "native",
+        (settings.providerStrategy === "compare" || (settings.provider !== "bergamot" && settings.provider !== "native")),
       );
       daily.setRemoteEnabled(settings.enabled && settings.experimentalDaily && settings.remoteMyMemory);
       daily.setExactNativeHandoff(settings.enabled && settings.experimentalDaily && settings.exactNativeHandoff);

@@ -77,6 +77,31 @@
             <option value="original">Только оригинал (EN)</option>
           </select>
         </label>
+        <label class="field">Режим ответа
+          <select id="answer-mode" disabled>
+            <option value="auto">Авто</option><option value="translate">Перевод</option>
+            <option value="transliterate">Транслитерация</option><option value="original">Без преобразования</option>
+          </select>
+        </label>
+        <label class="field">Стратегия перевода
+          <select id="provider-strategy" disabled>
+            <option value="fallback">Один / резервный</option><option value="compare">Параллельное сравнение</option>
+          </select>
+        </label>
+        <div id="compare-settings" hidden>
+          <small>Введённый ответ будет передан каждому выбранному онлайн-сервису. Не более двух.</small>
+          <label class="field">Переводчик 1
+            <select id="compare-provider-1" disabled><option value="">Не выбран</option><option value="google">Google</option><option value="mymemory">MyMemory</option><option value="deepl">DeepL</option><option value="yandex">Yandex</option><option value="libretranslate">LibreTranslate</option></select>
+          </label>
+          <label class="field">Переводчик 2
+            <select id="compare-provider-2" disabled><option value="">Не выбран</option><option value="google">Google</option><option value="mymemory">MyMemory</option><option value="deepl">DeepL</option><option value="yandex">Yandex</option><option value="libretranslate">LibreTranslate</option></select>
+          </label>
+          <label class="field">Выбор варианта
+            <select id="selection-policy" disabled><option value="auto">Авто при однозначности</option><option value="manual">Всегда вручную</option></select>
+          </label>
+          <small id="compare-status" role="status"></small>
+          <small>Замер скорости и качества — в полных настройках.</small>
+        </div>
       </section>
       <div class="row popup-actions">
         <button id="check-status-btn" type="button">Проверить</button>

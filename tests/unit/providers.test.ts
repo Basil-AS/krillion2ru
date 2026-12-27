@@ -194,3 +194,27 @@ describe("multi-provider translation adapters (Google, Yandex, DeepL, MyMemory, 
     expect(restoreLatinPatterns("Назовите слово на [krlatina]", ["wr"])).toBe("Назовите слово на «wr»");
   });
 });
+
+describe("explicit provider comparison and context", () => {
+  it("never falls back to an unselected provider and passes context only to DeepL with consent", async () => {
+    const seen: Array<{ host: string; body: Record<string, unknown> }> = [];
+    let settings: Settings = { ...DEFAULT_SETTINGS, providerStrategy:"compare", compareProviders:["google","deepl"], deeplApiKey:"test:fx" };
+    const broker = new OnlineTranslationBroker(async () => settings, (async (url, init) => {
+      const host = new URL(String(url)).hostname;
+      seen.push({host,body:init?.body ? JSON.parse(String(init.body)) : {}});
+      return host.includes("deepl") ? Response.json({translations:[{text:"Cat"}]}) : new Response("",{status:429});
+    }) as typeof fetch, createMemoryBackend());
+    const req = {text:"кот",sourceLang:"ru",targetLang:"en",questionContext:"Synthetic category"};
+    expect((await broker.translate({...req,compareProvider:"yandex"},signal())).text).toBeNull();
+    expect((await broker.translate({...req,compareProvider:"google"},signal())).text).toBeNull();
+    expect(seen).toHaveLength(1);
+    expect((await broker.translate({...req,compareProvider:"deepl"},signal())).text).toBe("Cat");
+    expect(seen[1]?.body.context).toBeUndefined();
+    settings = {...settings,shareQuestionContext:true};
+    expect((await broker.translate({...req,compareProvider:"deepl"},signal())).text).toBe("Cat");
+    expect(seen[2]?.body.context).toBe("Synthetic category");
+    expect((await broker.translate({...req,compareProvider:"deepl"},signal())).cached).toBe(false);
+    settings = {...settings,autoTranslateOnline:false};
+    expect((await broker.translate({...req,compareProvider:"deepl"},signal())).text).toBeNull();
+  });
+});

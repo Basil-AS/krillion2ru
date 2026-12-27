@@ -2,13 +2,19 @@
 
 ## Unreleased
 
+- Add four answer modes (Auto, Translate, readable ASCII transliteration, Original), in-game mode cycling and editable keyboard shortcuts; never submit independently of the native game control.
+- Add explicit parallel comparison of up to two selected online services and an available local translator, bounded by the existing input deadline; deduplicate equivalent results, require selection for disagreements, and retain manual choice for the current draft. Do not send untrusted or synthetic page input.
+- Add optional visible-question context for DeepL with separate consent, isolated context caching behavior, and inline missing-key configuration for comparison providers.
+- Add a preliminary 6/24-case synthetic benchmark in Options: per-provider and per-direction response rate, reference matches, sampled latency and examples, no fallback/cache. This is not a full provider-quality ranking.
+- Recognize the observed thematic pack root routes and respect the Party opt-out in the active-question adapter.
+
 - Preserve the original English example and suffix in nationality wordplay questions.
 - Localize Party room settings and chat chrome (not chat content or system notices without verified markup), including reversible placeholder and accessible-label translation.
 - Improve localized site-menu typography and translate exact multi-part navigation cards without changing native controls or links.
 
 - Translate explicit letter constraints on known entity names locally (animals, places, titles and other categories), preserving Latin case and never interpreting a letter as a digit.
 
-- Use reviewed Russian wording for engineering disciplines and grated foods, preserving the cheese-equivalence constraint and context category. Document the planned transliteration, configurable shortcuts, and opt-in multi-provider workflow (not yet implemented).
+- Use reviewed Russian wording for engineering disciplines and grated foods, preserving the cheese-equivalence constraint and context category. Document the transliteration, configurable shortcuts, and opt-in multi-provider workflow.
 
 - Fix English wordplay questions with typographic quotes and Latin letter sequences. Replace numeric machine-translation placeholders with validated alphabetic markers and bypass older cached question translations.
 
@@ -17,7 +23,7 @@
 - Increase the inline English original question from 12 to 14 CSS px with a slightly larger line height, preserving the compact bilingual layout.
 - Preserve the English original in Puffer Party by excluding the extension-owned original line from the lobby/HUD translator.
 - Align the live answer translation strip with the actual native control row rather than the full-width dock; retain responsive wrapping and vertical separation.
-- Document the proposed translator quality, latency and selection benchmark; no measured ranking or new benchmark UI is shipped yet.
+- Document the proposed translator quality, latency and selection benchmark; no measured provider ranking is claimed.
 
 ## 0.9.0-beta.1 (2026-12-22)
 

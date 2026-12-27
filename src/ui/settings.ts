@@ -1,3 +1,4 @@
+import { DEFAULT_HOTKEYS, readCompareProviders, readHotkeys, type AnswerMode, type Hotkeys, type ProviderStrategy, type SelectionPolicy } from "../core/answer-workflow";
 import { browser } from "wxt/browser";
 import {
   DEFAULT_LIBRE_URL,
@@ -15,7 +16,8 @@ import {
   importLocalBergamotPair,
 } from "../translation/bergamot-registry";
 import { myMemoryPermissions } from "../translation/mymemory";
-import { isAllowedLibreUrl } from "../translation/providers";
+import type { BenchmarkResult } from "../translation/benchmark";
+import { isAllowedLibreUrl, providerDisplayName } from "../translation/providers";
 
 type SettingsPatch = Partial<
   Pick<
@@ -35,6 +37,13 @@ type SettingsPatch = Partial<
     | "deeplApiKey"
     | "libreUrl"
     | "libreApiKey"
+    | "answerMode"
+    | "providerStrategy"
+    | "selectionPolicy"
+    | "compareProviders"
+    | "hotkeysEnabled"
+    | "hotkeys"
+    | "shareQuestionContext"
   >
 >;
 
@@ -52,6 +61,20 @@ function downloadJson(filename: string, text: string): void {
 }
 
 export async function mountSettings(): Promise<void> {
+  const quickBenchmark = document.querySelector<HTMLButtonElement>("#benchmark-quick");
+  const extendedBenchmark = document.querySelector<HTMLButtonElement>("#benchmark-extended");
+  const benchmarkResults = document.querySelector<HTMLElement>("#benchmark-results");
+  let benchmarkBusy = false;
+  const answerMode = document.querySelector<HTMLSelectElement>("#answer-mode");
+  const strategy = document.querySelector<HTMLSelectElement>("#provider-strategy");
+  const selection = document.querySelector<HTMLSelectElement>("#selection-policy");
+  const compareBox = document.querySelector<HTMLElement>("#compare-settings");
+  const compareStatus = document.querySelector<HTMLElement>("#compare-status");
+  const compareSelects = [1, 2].map((number) => document.querySelector<HTMLSelectElement>(`#compare-provider-${number}`));
+  const shareContext = document.querySelector<HTMLInputElement>("#share-question-context");
+  const hotkeysEnabled = document.querySelector<HTMLInputElement>("#hotkeys-enabled");
+  const hotkeyStatus = document.querySelector<HTMLElement>("#hotkey-status");
+  const hotkeyInputs = (Object.keys(DEFAULT_HOTKEYS) as (keyof Hotkeys)[]).map((key) => ({ key, input: document.querySelector<HTMLInputElement>(`#hotkey-${key}`) }));
   const toggle = document.querySelector<HTMLInputElement>("#enabled");
   const daily = document.querySelector<HTMLInputElement>("#experimental-daily");
   const party = document.querySelector<HTMLInputElement>("#party-enabled");
@@ -108,13 +131,21 @@ export async function mountSettings(): Promise<void> {
     });
   }
 
+  const keyAnchor = document.createComment("provider configuration");
+  providerKeyBox?.before(keyAnchor);
+  const keyEditorProvider = (): TranslationProviderId => settings.providerStrategy === "compare"
+    ? settings.compareProviders.find((id) => (id === "deepl" && !settings.deeplApiKey) || (id === "yandex" && !settings.yandexApiKey)) ?? settings.provider
+    : settings.provider;
   const renderKeyEditor = () => {
     if (!providerKeyBox || !providerKeyFields || !editKeysBtn) return;
-    if (draftProvider !== settings.provider) {
-      draftProvider = settings.provider;
+    const provider = keyEditorProvider();
+    const missingComparedKey = settings.providerStrategy === "compare" && settings.compareProviders.some((id) => id === provider) && ((provider === "deepl" && !settings.deeplApiKey) || (provider === "yandex" && !settings.yandexApiKey));
+    if (missingComparedKey && compareBox && providerKeyBox.parentElement !== compareBox) compareBox.append(providerKeyBox);
+    else if (!missingComparedKey && keyAnchor.nextSibling !== providerKeyBox) keyAnchor.after(providerKeyBox);
+    if (draftProvider !== provider) {
+      draftProvider = provider;
       resetKeyEditor();
     }
-    const provider = settings.provider;
     const autoManager = provider === "auto" && !document.body.classList.contains("popup");
     const needsKey = (provider === "yandex" && !settings.yandexApiKey)
       || (provider === "deepl" && !settings.deeplApiKey);
@@ -166,6 +197,26 @@ export async function mountSettings(): Promise<void> {
       providerSelect.value = settings.provider;
       providerSelect.disabled = busy || !available || !settings.enabled;
     }
+    const disabled = busy || !available || !settings.enabled;
+    if (answerMode) { answerMode.value = settings.answerMode; answerMode.disabled = disabled; }
+    if (strategy) { strategy.value = settings.providerStrategy; strategy.disabled = disabled; }
+    if (compareBox) compareBox.hidden = settings.providerStrategy !== "compare";
+    if (selection) { selection.value = settings.selectionPolicy; selection.disabled = disabled; }
+    compareSelects.forEach((select, index) => {
+      if (!select) return;
+      select.value = settings.compareProviders[index] ?? "";
+      select.disabled = disabled || !settings.autoTranslateOnline;
+      for (const option of select.options) option.disabled = !!option.value && settings.compareProviders[1-index] === option.value;
+    });
+    if (compareStatus) {
+      const missing = settings.compareProviders.filter((id) => (id === "deepl" && !settings.deeplApiKey) || (id === "yandex" && !settings.yandexApiKey));
+      compareStatus.textContent = !settings.autoTranslateOnline ? "Онлайн-перевод выключен." : missing.length
+        ? "Для выбранного API нужен ключ — заполните поле ниже." : settings.compareProviders.length === 0 ? "Выберите до двух сервисов." : "";
+    }
+    for (const button of [quickBenchmark, extendedBenchmark]) if (button) button.disabled = disabled || benchmarkBusy || !settings.autoTranslateOnline || settings.providerStrategy !== "compare" || !settings.compareProviders.length;
+    if (shareContext) { shareContext.checked = settings.shareQuestionContext; shareContext.disabled = disabled || !settings.autoTranslateOnline; }
+    if (hotkeysEnabled) { hotkeysEnabled.checked = settings.hotkeysEnabled; hotkeysEnabled.disabled = disabled; }
+    for (const { key, input } of hotkeyInputs) if (input) { input.value = settings.hotkeys[key]; input.disabled = disabled || !settings.hotkeysEnabled; }
     renderKeyEditor();
     if (bergamotToggle) {
       bergamotToggle.checked = settings.bergamotEnabled;
@@ -251,6 +302,51 @@ export async function mountSettings(): Promise<void> {
     return saved;
   };
 
+  const benchmark = async (extended: boolean) => {
+    if (benchmarkBusy || !benchmarkResults || !settings.compareProviders.length) return;
+    benchmarkBusy = true;
+    render();
+    benchmarkResults.textContent = "Проверка…";
+    try {
+      const response = await browser.runtime.sendMessage({ type: "provider-benchmark", extended }) as { results?: BenchmarkResult[] };
+      benchmarkResults.replaceChildren();
+      for (const result of response.results ?? []) {
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = `${providerDisplayName(result.provider)} · ${result.direction.toUpperCase()} · Ответы ${result.successful}/${result.attempts} · Эталон ${result.matches}/${result.attempts} · p50 ${result.p50 ?? "—"} мс · выб. p95 ${result.p95 ?? "—"} мс`;
+        details.append(summary);
+        for (const example of result.examples) {
+          const item = document.createElement("p");
+          item.textContent = `${example.source} → ${example.output ?? "нет ответа"} (${example.elapsedMs} мс). Эталон: ${example.accepted.join(" / ")}`;
+          details.append(item);
+        }
+        benchmarkResults.append(details);
+      }
+      if (!benchmarkResults.children.length) benchmarkResults.textContent = "Нет результатов: проверьте настройки и выбранные сервисы.";
+    } catch { benchmarkResults.textContent = "Проверка не завершена."; }
+    finally { benchmarkBusy = false; render(); }
+  };
+  quickBenchmark?.addEventListener("click", () => { void benchmark(false); });
+  extendedBenchmark?.addEventListener("click", () => { void benchmark(true); });
+  answerMode?.addEventListener("change", () => { void save({ answerMode: answerMode.value as AnswerMode }); });
+  strategy?.addEventListener("change", () => { void save({ providerStrategy: strategy.value as ProviderStrategy }); });
+  selection?.addEventListener("change", () => { void save({ selectionPolicy: selection.value as SelectionPolicy }); });
+  for (const select of compareSelects) select?.addEventListener("change", () => {
+    void save({ compareProviders: readCompareProviders(compareSelects.map((item) => item?.value)) });
+  });
+  shareContext?.addEventListener("change", () => { void save({ shareQuestionContext: shareContext.checked }); });
+  hotkeysEnabled?.addEventListener("change", () => { void save({ hotkeysEnabled: hotkeysEnabled.checked }); });
+  for (const { key, input } of hotkeyInputs) input?.addEventListener("change", () => {
+    const proposed = { ...settings.hotkeys, [key]: input.value.trim() };
+    const validated = readHotkeys(proposed);
+    if (Object.keys(proposed).some((name) => proposed[name as keyof Hotkeys] !== validated[name as keyof Hotkeys])) {
+      if (hotkeyStatus) hotkeyStatus.textContent = "Недопустимое или повторяющееся сочетание.";
+      input.value = settings.hotkeys[key];
+      return;
+    }
+    if (hotkeyStatus) hotkeyStatus.textContent = "";
+    void save({ hotkeys: validated });
+  });
   toggle.addEventListener("change", () => { void save({ enabled: toggle.checked }); });
   daily.addEventListener("change", () => { void save({ experimentalDaily: daily.checked }); });
   party?.addEventListener("change", () => { void save({ partyEnabled: party.checked }); });
@@ -277,7 +373,7 @@ export async function mountSettings(): Promise<void> {
 
   saveKeysBtn?.addEventListener("click", async () => {
     if (busy || !available || !settings.enabled || providerKeyFields?.hidden) return;
-    const provider = settings.provider;
+    const provider = keyEditorProvider();
     const all = provider === "auto" && !document.body.classList.contains("popup");
     const patch: SettingsPatch = {};
     const origins: string[] = [];
@@ -529,6 +625,13 @@ export async function mountSettings(): Promise<void> {
       deeplApiKey: defaults.deeplApiKey,
       libreUrl: defaults.libreUrl,
       libreApiKey: defaults.libreApiKey,
+      answerMode: defaults.answerMode,
+      providerStrategy: defaults.providerStrategy,
+      selectionPolicy: defaults.selectionPolicy,
+      compareProviders: defaults.compareProviders,
+      hotkeysEnabled: defaults.hotkeysEnabled,
+      hotkeys: defaults.hotkeys,
+      shareQuestionContext: defaults.shareQuestionContext,
     });
   });
 

@@ -10,6 +10,7 @@ export function classifyKrillionRoute(pathname: string): KrillionMode {
   if (normalized === "/") return "daily";
   if (normalized === "/unlimited" || normalized.startsWith("/unlimited/")) return "unlimited";
   if (normalized === "/archive" || normalized.startsWith("/archive/")) return "archive";
+  if (["/lexicon", "/movies", "/sports", "/geography"].includes(normalized)) return "packs";
   if (normalized === "/packs" || normalized.startsWith("/packs/")) return "packs";
   if (normalized === "/party" || normalized.startsWith("/party/")) return "party";
   return "other";

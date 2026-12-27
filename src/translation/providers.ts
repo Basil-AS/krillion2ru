@@ -2,6 +2,7 @@
 // executed strictly in the extension background context with bounded timeouts, L2 IDB cache,
 // numeric preservation guards, and automatic failover.
 
+import { ONLINE_PROVIDERS, type OnlineProvider } from "../core/answer-workflow";
 import type { Settings, TranslationProviderId } from "../core/settings";
 import { getCachedTranslation, putCachedTranslation, type StorageBackend } from "../storage/idb";
 
@@ -196,6 +197,7 @@ export async function translateWithDeepL(
   apiKey: string,
   signal: AbortSignal,
   fetchImpl: typeof fetch = globalThis.fetch,
+  context?: string,
 ): Promise<string | null> {
   const key = apiKey.trim();
   if (!key) return null;
@@ -212,6 +214,7 @@ export async function translateWithDeepL(
       text: [text],
       source_lang: sourceLang.toUpperCase(),
       target_lang: targetLang.toUpperCase(),
+      ...(context ? { context } : {}),
     }),
     signal,
   });
@@ -300,6 +303,7 @@ export function providerDisplayName(id: string): string {
 }
 
 export class OnlineTranslationBroker {
+  private readonly activeComparisons = new Set<string>();
   private readonly cooldownUntil = new Map<string, number>();
 
   constructor(
@@ -308,7 +312,7 @@ export class OnlineTranslationBroker {
     private readonly backend?: StorageBackend,
   ) {}
 
-  async translate(raw: unknown, signal: AbortSignal): Promise<OnlineTranslateResponse> {
+  async translate(raw: unknown, signal: AbortSignal, benchmark = false): Promise<OnlineTranslateResponse> {
     if (signal.aborted || typeof raw !== "object" || raw === null) {
       return { text: null, provider: "", cached: false };
     }
@@ -327,7 +331,18 @@ export class OnlineTranslationBroker {
       return { text: null, provider: "", cached: false };
     }
 
-    const providers = resolveOnlineProviderOrder(settings);
+    const requested = msg.compareProvider;
+    const comparison = requested !== undefined;
+    if (comparison && ((!benchmark && (sourceLang !== "ru" || targetLang !== "en")) ||
+        !settings.autoTranslateOnline || settings.providerStrategy !== "compare" ||
+        !ONLINE_PROVIDERS.includes(requested as OnlineProvider) ||
+        !settings.compareProviders.includes(requested as OnlineProvider))) return { text: null, provider: "", cached: false };
+    const providers = comparison ? [requested as OnlineProvider].filter((id) =>
+      (id !== "deepl" || !!settings.deeplApiKey) &&
+      (id !== "yandex" || !!settings.yandexApiKey) &&
+      (id !== "libretranslate" || isAllowedLibreUrl(settings.libreUrl))) : resolveOnlineProviderOrder(settings);
+    const questionContext = settings.shareQuestionContext && sourceLang === "ru" && targetLang === "en" &&
+      typeof msg.questionContext === "string" ? msg.questionContext.trim().slice(0, 1024) : "";
     if (providers.length === 0) return { text: null, provider: "", cached: false };
 
     const cacheKeyBase = {
@@ -338,8 +353,9 @@ export class OnlineTranslationBroker {
       contextCategory: sourceLang === "en" && targetLang === "ru" ? `${contextCategory}:latin-v2` : contextCategory,
     };
 
-    // Check L2 cache for any eligible provider first
+    // Do not persist or reuse translations made with explicit question context.
     for (const providerId of providers) {
+      if (benchmark || (providerId === "deepl" && questionContext)) continue;
       const hit = await getCachedTranslation(
         { ...cacheKeyBase, providerId },
         { backend: this.backend },
@@ -359,9 +375,11 @@ export class OnlineTranslationBroker {
     for (const providerId of providers) {
       if (signal.aborted) break;
       const blockedUntil = this.cooldownUntil.get(providerId) ?? 0;
-      if (blockedUntil > now) continue;
+      if (!benchmark && blockedUntil > now) continue;
 
-      const deadline = AbortSignal.any([signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)]);
+      if (comparison && this.activeComparisons.has(providerId)) continue;
+      if (comparison) this.activeComparisons.add(providerId);
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(comparison && !benchmark ? 800 : PROVIDER_TIMEOUT_MS)]);
       let candidate: string | null = null;
       try {
         if (providerId === "google") {
@@ -386,6 +404,7 @@ export class OnlineTranslationBroker {
             settings.deeplApiKey,
             deadline,
             this.fetchImpl,
+            questionContext || undefined,
           );
         } else if (providerId === "libretranslate") {
           candidate = await translateWithLibreTranslate(
@@ -400,15 +419,20 @@ export class OnlineTranslationBroker {
         }
       } catch {
         candidate = null;
+      } finally {
+        if (comparison) this.activeComparisons.delete(providerId);
       }
 
-      if (signal.aborted) return { text: null, provider: "", cached: false };
+      if (signal.aborted || deadline.aborted) {
+        if (comparison || signal.aborted) return { text: null, provider: "", cached: false };
+        continue;
+      }
 
       const restored = candidate !== null ? restoreLatinPatterns(candidate, protectedInput.tokens) : null;
       const valid = sanitizeTranslationOutput(text, restored, sourceLang, targetLang);
       if (valid !== null) {
-        this.cooldownUntil.delete(providerId);
-        void putCachedTranslation(
+        if (!benchmark) this.cooldownUntil.delete(providerId);
+        if (!benchmark && !(providerId === "deepl" && questionContext)) void putCachedTranslation(
           { ...cacheKeyBase, providerId },
           valid,
           { backend: this.backend },
@@ -417,7 +441,7 @@ export class OnlineTranslationBroker {
       }
 
       // Brief 15-second cooldown on failed/rate-limited provider so failover stays snappy.
-      this.cooldownUntil.set(providerId, Date.now() + 15_000);
+      if (!benchmark) this.cooldownUntil.set(providerId, Date.now() + 15_000);
     }
 
     return { text: null, provider: "", cached: false };

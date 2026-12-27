@@ -1,3 +1,5 @@
+import { ANSWER_MODES, DEFAULT_HOTKEYS, readCompareProviders, readHotkeys, type AnswerMode, type Hotkeys, type OnlineProvider, type ProviderStrategy, type SelectionPolicy } from "./answer-workflow";
+
 export const SETTINGS_KEY = "krillion2ru.settings.v1";
 
 export type DisplayMode = "ru" | "bilingual" | "original";
@@ -24,6 +26,13 @@ export type Settings = Readonly<{
   exactNativeHandoff: boolean;
   autoTranslateOnline: boolean;
   provider: TranslationProviderId;
+  answerMode: AnswerMode;
+  providerStrategy: ProviderStrategy;
+  selectionPolicy: SelectionPolicy;
+  compareProviders: readonly OnlineProvider[];
+  hotkeysEnabled: boolean;
+  hotkeys: Hotkeys;
+  shareQuestionContext: boolean;
   yandexApiKey: string;
   yandexFolderId: string;
   deeplApiKey: string;
@@ -45,6 +54,13 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   exactNativeHandoff: true,
   autoTranslateOnline: true,
   provider: "auto",
+  answerMode: "auto",
+  providerStrategy: "fallback",
+  selectionPolicy: "auto",
+  compareProviders: [],
+  hotkeysEnabled: true,
+  hotkeys: { ...DEFAULT_HOTKEYS },
+  shareQuestionContext: false,
   yandexApiKey: "",
   yandexFolderId: "",
   deeplApiKey: "",
@@ -103,6 +119,13 @@ export function readSettings(value: unknown): Settings {
     exactNativeHandoff: typeof record.exactNativeHandoff === "boolean" ? record.exactNativeHandoff : DEFAULT_SETTINGS.exactNativeHandoff,
     autoTranslateOnline: typeof record.autoTranslateOnline === "boolean" ? record.autoTranslateOnline : DEFAULT_SETTINGS.autoTranslateOnline,
     provider: readProvider(record.provider),
+    answerMode: ANSWER_MODES.includes(record.answerMode as AnswerMode) ? record.answerMode as AnswerMode : "auto",
+    providerStrategy: record.providerStrategy === "compare" ? "compare" : "fallback",
+    selectionPolicy: record.selectionPolicy === "manual" ? "manual" : "auto",
+    compareProviders: readCompareProviders(record.compareProviders),
+    hotkeysEnabled: record.hotkeysEnabled !== false,
+    hotkeys: readHotkeys(record.hotkeys),
+    shareQuestionContext: record.shareQuestionContext === true,
     yandexApiKey: readShortString(record.yandexApiKey),
     yandexFolderId: readShortString(record.yandexFolderId, "", 128),
     deeplApiKey: readShortString(record.deeplApiKey),

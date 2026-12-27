@@ -346,3 +346,15 @@ body.popup .provider-key-fields input {
     scroll-behavior: auto;
   }
 }
+
+#compare-settings:not([hidden]), #hotkey-settings, #benchmark-results:not(:empty) {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px;
+  min-width: 0;
+}
+#benchmark-results details { min-width: 0; overflow-wrap: anywhere; }
+#benchmark-results summary { cursor: pointer; font-weight: 600; }
+#benchmark-results details p { padding: 6px 0; font-size: 13px; }
