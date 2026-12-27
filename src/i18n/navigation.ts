@@ -4,6 +4,9 @@ const LABELS = new Map<string, string>([
   ["Daily", "Ежедневная игра"],
   ["Daily Dive", "Ежедневная игра"],
   ["Daily dive", "Ежедневная игра"],
+  ["THE DAILY DIVE", "ЕЖЕДНЕВНЫЙ ЗАПЛЫВ"],
+  ["7 prompts · 25 seconds each · rarer answers sink deeper", "7 вопросов · по 25 секунд · редкие ответы погружаются глубже"],
+  ["dive after dive · rarer answers sink deeper", "заплыв за заплывом · редкие ответы погружаются глубже"],
   ["Unlimited", "Безлимит"],
   ["UNLIMITED ∞", "Безлимит ∞"],
   ["Unlimited Classic", "Безлимит · Классика"],
@@ -43,6 +46,27 @@ const LABELS = new Map<string, string>([
   ["Back", "Назад"],
 ]);
 
+// The site menu is a static navigation surface. Its card labels may be
+// uppercase or split across distinct title/description text nodes.
+const MENU_LABELS = new Map<string, string>([
+  ["daily dive", "Ежедневная игра"],
+  ["unlimited", "Безлимит"],
+  ["puffer party", "Вечеринка Puffer"],
+  ["archive", "Архив"],
+  ["themed packs", "Тематические наборы"],
+  ["my krillion", "Мой Krillion"],
+  ["friends", "Друзья"],
+  ["settings", "Настройки"],
+  ["faq", "Вопросы и ответы"],
+  ["menu", "Меню"],
+  ["dive in", "Погружение"],
+  ["merch", "Мерч"],
+  ["tees, sweats & caps", "Футболки, свитшоты и кепки"],
+  ["try chainle", "Попробовать Chainle"],
+  ["fun word association game made by my little brother", "Игра в словесные ассоциации от младшего брата"],
+  ["one in a krillion.", "Один на криллион."],
+]);
+
 const ARIA_LABELS = new Map<string, string>([
   ["main navigation", "Основная навигация"],
   ["open menu", "Открыть меню"],
@@ -69,6 +93,16 @@ export function translateNavigationLabel(source: string): string {
     }
   }
   if (!translated) return source;
+  const start = source.indexOf(trimmed);
+  return `${source.slice(0, start)}${translated}${source.slice(start + trimmed.length)}`;
+}
+
+export function translateMenuLabel(source: string): string {
+  const ordinary = translateNavigationLabel(source);
+  if (ordinary !== source) return ordinary;
+  const trimmed = source.trim();
+  const translated = MENU_LABELS.get(trimmed.replace(/\s+/gu, " ").toLowerCase());
+  if (!trimmed || !translated) return source;
   const start = source.indexOf(trimmed);
   return `${source.slice(0, start)}${translated}${source.slice(start + trimmed.length)}`;
 }

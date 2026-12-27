@@ -61,8 +61,36 @@ test("multi-mode localization (Unlimited, Archive, Packs), read-only Puffer Part
     await expect(page.locator(".pf-round")).toHaveText("Раунд 2 из 5");
     await expect(page.locator(".pf-root .prompt")).toHaveText("Назовите мультфильм Pixar");
     await expect(page.locator(".pf-name").first()).toHaveText("Host");
-    await expect(page.locator(".pf-chat-list p")).toHaveText("Waiting for host");
+    await expect(page.locator(".pf-chat-list p").first()).toHaveText("Waiting for host");
     await expect(page.locator(".pf-timer")).toHaveText("00:42");
+    await expect(page.locator("#room-settings h2")).toHaveText("Настройки комнаты");
+    await expect(page.locator("#room-settings")).toContainText("Мин. время хода");
+    await expect(page.locator("#lives-value")).toHaveText("3");
+    await expect(page.locator("#turn-value")).toHaveText("10S");
+    await expect(page.locator("#points-value")).toHaveText("600");
+    await expect(page.locator("#room-visibility")).toHaveText("Приватная");
+    await expect(page.locator("#wake")).toHaveText("РАЗБУДИТЬ ФУГУ ▼");
+    await expect(page.locator(".pf-room .c")).toHaveText("DEMO");
+    await expect(page.locator("#chat-panel h2")).toHaveText("Чат");
+    await expect(page.locator("#chat-draft")).toHaveAttribute("placeholder", "Напишите сообщение…");
+    await expect(page.locator("#chat-draft")).toHaveValue("Sample draft");
+    await expect(page.locator("#chat-send")).toHaveText("Отправить");
+    await expect(page.locator("#chat-send")).toHaveAttribute("aria-label", "Отправить");
+    await expect(page.locator("#chat-panel .pf-chat-list")).toContainText("Send");
+    await expect(page.locator("#chat-panel .pf-chat-list")).toContainText("PlayerExample joined");
+    await page.locator("#chat-toggle").click();
+    await expect(page.locator("#chat-toggle")).toHaveText("Включить чат");
+    await expect(page.locator("#chat-toggle")).toHaveAttribute("aria-label", "Включить чат");
+    await worker.evaluate(async () => {
+      await (globalThis as WorkerScope).chrome.storage.local.set({ "krillion2ru.settings.v1": {
+        schemaVersion: 1, enabled: true, experimentalDaily: true, partyEnabled: false, reviewEnabled: true,
+      } });
+    });
+    await expect(page.locator("#room-settings h2")).toHaveText("ROOM SETTINGS");
+    await expect(page.locator("#chat-toggle")).toHaveText("Turn chat on");
+    await expect(page.locator("#chat-toggle")).toHaveAttribute("aria-label", "Turn chat on");
+    await expect(page.locator("#chat-draft")).toHaveAttribute("placeholder", "say something…");
+    await expect(page.locator("#chat-draft")).toHaveValue("Sample draft");
 
     // Completed review annotates revealed answers and mounts explicit export buttons
     await page.goto("https://krillion.io/review");

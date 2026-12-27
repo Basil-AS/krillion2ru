@@ -1,3 +1,4 @@
+import { DEFAULT_HOTKEYS, readCompareProviders, readHotkeys, type AnswerMode, type Hotkeys, type ProviderStrategy, type SelectionPolicy } from "../core/answer-workflow";
 import { browser } from "wxt/browser";
 import {
   DEFAULT_LIBRE_URL,
@@ -15,6 +16,8 @@ import {
   importLocalBergamotPair,
 } from "../translation/bergamot-registry";
 import { myMemoryPermissions } from "../translation/mymemory";
+import type { BenchmarkResult } from "../translation/benchmark";
+import { isAllowedLibreUrl, providerDisplayName } from "../translation/providers";
 
 type SettingsPatch = Partial<
   Pick<
@@ -34,6 +37,13 @@ type SettingsPatch = Partial<
     | "deeplApiKey"
     | "libreUrl"
     | "libreApiKey"
+    | "answerMode"
+    | "providerStrategy"
+    | "selectionPolicy"
+    | "compareProviders"
+    | "hotkeysEnabled"
+    | "hotkeys"
+    | "shareQuestionContext"
   >
 >;
 
@@ -51,6 +61,20 @@ function downloadJson(filename: string, text: string): void {
 }
 
 export async function mountSettings(): Promise<void> {
+  const quickBenchmark = document.querySelector<HTMLButtonElement>("#benchmark-quick");
+  const extendedBenchmark = document.querySelector<HTMLButtonElement>("#benchmark-extended");
+  const benchmarkResults = document.querySelector<HTMLElement>("#benchmark-results");
+  let benchmarkBusy = false;
+  const answerMode = document.querySelector<HTMLSelectElement>("#answer-mode");
+  const strategy = document.querySelector<HTMLSelectElement>("#provider-strategy");
+  const selection = document.querySelector<HTMLSelectElement>("#selection-policy");
+  const compareBox = document.querySelector<HTMLElement>("#compare-settings");
+  const compareStatus = document.querySelector<HTMLElement>("#compare-status");
+  const compareSelects = [1, 2].map((number) => document.querySelector<HTMLSelectElement>(`#compare-provider-${number}`));
+  const shareContext = document.querySelector<HTMLInputElement>("#share-question-context");
+  const hotkeysEnabled = document.querySelector<HTMLInputElement>("#hotkeys-enabled");
+  const hotkeyStatus = document.querySelector<HTMLElement>("#hotkey-status");
+  const hotkeyInputs = (Object.keys(DEFAULT_HOTKEYS) as (keyof Hotkeys)[]).map((key) => ({ key, input: document.querySelector<HTMLInputElement>(`#hotkey-${key}`) }));
   const toggle = document.querySelector<HTMLInputElement>("#enabled");
   const daily = document.querySelector<HTMLInputElement>("#experimental-daily");
   const party = document.querySelector<HTMLInputElement>("#party-enabled");
@@ -63,6 +87,11 @@ export async function mountSettings(): Promise<void> {
   const deeplKeyInput = document.querySelector<HTMLInputElement>("#deepl-api-key");
   const libreUrlInput = document.querySelector<HTMLInputElement>("#libre-url");
   const libreKeyInput = document.querySelector<HTMLInputElement>("#libre-api-key");
+  const providerKeyBox = document.querySelector<HTMLElement>("#provider-key-box");
+  const providerKeyFields = document.querySelector<HTMLElement>("#provider-key-fields");
+  const editKeysBtn = document.querySelector<HTMLButtonElement>("#edit-provider-keys");
+  const keyStatus = document.querySelector<HTMLElement>("#provider-key-status");
+  const keyGroups = document.querySelectorAll<HTMLElement>("[data-provider-key-group]");
   const saveKeysBtn = document.querySelector<HTMLButtonElement>("#save-provider-keys");
   const bergamotToggle = document.querySelector<HTMLInputElement>("#bergamot-enabled");
   const status = document.querySelector<HTMLElement>("#status");
@@ -80,6 +109,68 @@ export async function mountSettings(): Promise<void> {
   let revision = 0;
   let busy = true;
   let available = false;
+  let editingKeys = false;
+  let draftProvider = settings.provider;
+  const dirtyKeys = new Set<HTMLInputElement>();
+  const keyInputs = [
+    [yandexKeyInput, "yandexApiKey"],
+    [yandexFolderInput, "yandexFolderId"],
+    [deeplKeyInput, "deeplApiKey"],
+    [libreUrlInput, "libreUrl"],
+    [libreKeyInput, "libreApiKey"],
+  ] as const;
+  const resetKeyEditor = () => {
+    editingKeys = false;
+    dirtyKeys.clear();
+    if (keyStatus) keyStatus.textContent = "Ключи хранятся локально.";
+  };
+  for (const [input] of keyInputs) {
+    input?.addEventListener("input", () => {
+      dirtyKeys.add(input);
+      if (keyStatus) keyStatus.textContent = "Ключи хранятся локально.";
+    });
+  }
+
+  const keyAnchor = document.createComment("provider configuration");
+  providerKeyBox?.before(keyAnchor);
+  const keyEditorProvider = (): TranslationProviderId => settings.providerStrategy === "compare"
+    ? settings.compareProviders.find((id) => (id === "deepl" && !settings.deeplApiKey) || (id === "yandex" && !settings.yandexApiKey)) ?? settings.provider
+    : settings.provider;
+  const renderKeyEditor = () => {
+    if (!providerKeyBox || !providerKeyFields || !editKeysBtn) return;
+    const provider = keyEditorProvider();
+    const missingComparedKey = settings.providerStrategy === "compare" && settings.compareProviders.some((id) => id === provider) && ((provider === "deepl" && !settings.deeplApiKey) || (provider === "yandex" && !settings.yandexApiKey));
+    if (missingComparedKey && compareBox && providerKeyBox.parentElement !== compareBox) compareBox.append(providerKeyBox);
+    else if (!missingComparedKey && keyAnchor.nextSibling !== providerKeyBox) keyAnchor.after(providerKeyBox);
+    if (draftProvider !== provider) {
+      draftProvider = provider;
+      resetKeyEditor();
+    }
+    const autoManager = provider === "auto" && !document.body.classList.contains("popup");
+    const needsKey = (provider === "yandex" && !settings.yandexApiKey)
+      || (provider === "deepl" && !settings.deeplApiKey);
+    const libre = provider === "libretranslate";
+    const relevant = autoManager || libre || provider === "yandex" || provider === "deepl";
+    const showFields = relevant && (needsKey || libre || editingKeys);
+    const disabled = busy || !available || !settings.enabled;
+    providerKeyBox.hidden = !available || !relevant;
+    providerKeyFields.hidden = !showFields;
+    editKeysBtn.hidden = !relevant || needsKey || libre;
+    editKeysBtn.disabled = disabled;
+    editKeysBtn.setAttribute("aria-expanded", String(showFields));
+    editKeysBtn.textContent = editingKeys ? "Отменить" : autoManager ? "Настроить API-ключи" : "Ключ сохранён · Изменить";
+    for (const group of keyGroups) {
+      group.hidden = !showFields || (!autoManager && group.dataset.providerKeyGroup !== provider);
+    }
+    for (const [input, key] of keyInputs) {
+      if (!input) continue;
+      const visible = showFields && !input.closest<HTMLElement>("[data-provider-key-group]")?.hidden;
+      input.disabled = disabled || !visible;
+      if (!visible) input.value = "";
+      else if (!dirtyKeys.has(input)) input.value = settings[key];
+    }
+    if (saveKeysBtn) saveKeysBtn.disabled = disabled || !showFields;
+  };
 
   const render = () => {
     toggle.checked = settings.enabled;
@@ -106,11 +197,27 @@ export async function mountSettings(): Promise<void> {
       providerSelect.value = settings.provider;
       providerSelect.disabled = busy || !available || !settings.enabled;
     }
-    if (yandexKeyInput && document.activeElement !== yandexKeyInput) yandexKeyInput.value = settings.yandexApiKey;
-    if (yandexFolderInput && document.activeElement !== yandexFolderInput) yandexFolderInput.value = settings.yandexFolderId;
-    if (deeplKeyInput && document.activeElement !== deeplKeyInput) deeplKeyInput.value = settings.deeplApiKey;
-    if (libreUrlInput && document.activeElement !== libreUrlInput) libreUrlInput.value = settings.libreUrl;
-    if (libreKeyInput && document.activeElement !== libreKeyInput) libreKeyInput.value = settings.libreApiKey;
+    const disabled = busy || !available || !settings.enabled;
+    if (answerMode) { answerMode.value = settings.answerMode; answerMode.disabled = disabled; }
+    if (strategy) { strategy.value = settings.providerStrategy; strategy.disabled = disabled; }
+    if (compareBox) compareBox.hidden = settings.providerStrategy !== "compare";
+    if (selection) { selection.value = settings.selectionPolicy; selection.disabled = disabled; }
+    compareSelects.forEach((select, index) => {
+      if (!select) return;
+      select.value = settings.compareProviders[index] ?? "";
+      select.disabled = disabled || !settings.autoTranslateOnline;
+      for (const option of select.options) option.disabled = !!option.value && settings.compareProviders[1-index] === option.value;
+    });
+    if (compareStatus) {
+      const missing = settings.compareProviders.filter((id) => (id === "deepl" && !settings.deeplApiKey) || (id === "yandex" && !settings.yandexApiKey));
+      compareStatus.textContent = !settings.autoTranslateOnline ? "Онлайн-перевод выключен." : missing.length
+        ? "Для выбранного API нужен ключ — заполните поле ниже." : settings.compareProviders.length === 0 ? "Выберите до двух сервисов." : "";
+    }
+    for (const button of [quickBenchmark, extendedBenchmark]) if (button) button.disabled = disabled || benchmarkBusy || !settings.autoTranslateOnline || settings.providerStrategy !== "compare" || !settings.compareProviders.length;
+    if (shareContext) { shareContext.checked = settings.shareQuestionContext; shareContext.disabled = disabled || !settings.autoTranslateOnline; }
+    if (hotkeysEnabled) { hotkeysEnabled.checked = settings.hotkeysEnabled; hotkeysEnabled.disabled = disabled; }
+    for (const { key, input } of hotkeyInputs) if (input) { input.value = settings.hotkeys[key]; input.disabled = disabled || !settings.hotkeysEnabled; }
+    renderKeyEditor();
     if (bergamotToggle) {
       bergamotToggle.checked = settings.bergamotEnabled;
       bergamotToggle.disabled = busy || !available || !settings.enabled;
@@ -171,8 +278,9 @@ export async function mountSettings(): Promise<void> {
   }
 
   const save = async (patch: SettingsPatch) => {
-    if (busy || !available) return;
+    if (busy || !available) return false;
     busy = true;
+    let saved = false;
     const requested = revision;
     const previous = settings;
     settings = { ...settings, ...patch };
@@ -181,6 +289,7 @@ export async function mountSettings(): Promise<void> {
       const stored = await browser.storage.local.get(SETTINGS_KEY);
       const next = { ...readSettings(stored[SETTINGS_KEY]), ...patch };
       await browser.storage.local.set({ [SETTINGS_KEY]: next });
+      saved = true;
       if (revision === requested) settings = next;
       status.textContent = "Настройки сохранены локально";
     } catch {
@@ -190,8 +299,54 @@ export async function mountSettings(): Promise<void> {
       busy = false;
       render();
     }
+    return saved;
   };
 
+  const benchmark = async (extended: boolean) => {
+    if (benchmarkBusy || !benchmarkResults || !settings.compareProviders.length) return;
+    benchmarkBusy = true;
+    render();
+    benchmarkResults.textContent = "Проверка…";
+    try {
+      const response = await browser.runtime.sendMessage({ type: "provider-benchmark", extended }) as { results?: BenchmarkResult[] };
+      benchmarkResults.replaceChildren();
+      for (const result of response.results ?? []) {
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = `${providerDisplayName(result.provider)} · ${result.direction.toUpperCase()} · Ответы ${result.successful}/${result.attempts} · Эталон ${result.matches}/${result.attempts} · p50 ${result.p50 ?? "—"} мс · выб. p95 ${result.p95 ?? "—"} мс`;
+        details.append(summary);
+        for (const example of result.examples) {
+          const item = document.createElement("p");
+          item.textContent = `${example.source} → ${example.output ?? "нет ответа"} (${example.elapsedMs} мс). Эталон: ${example.accepted.join(" / ")}`;
+          details.append(item);
+        }
+        benchmarkResults.append(details);
+      }
+      if (!benchmarkResults.children.length) benchmarkResults.textContent = "Нет результатов: проверьте настройки и выбранные сервисы.";
+    } catch { benchmarkResults.textContent = "Проверка не завершена."; }
+    finally { benchmarkBusy = false; render(); }
+  };
+  quickBenchmark?.addEventListener("click", () => { void benchmark(false); });
+  extendedBenchmark?.addEventListener("click", () => { void benchmark(true); });
+  answerMode?.addEventListener("change", () => { void save({ answerMode: answerMode.value as AnswerMode }); });
+  strategy?.addEventListener("change", () => { void save({ providerStrategy: strategy.value as ProviderStrategy }); });
+  selection?.addEventListener("change", () => { void save({ selectionPolicy: selection.value as SelectionPolicy }); });
+  for (const select of compareSelects) select?.addEventListener("change", () => {
+    void save({ compareProviders: readCompareProviders(compareSelects.map((item) => item?.value)) });
+  });
+  shareContext?.addEventListener("change", () => { void save({ shareQuestionContext: shareContext.checked }); });
+  hotkeysEnabled?.addEventListener("change", () => { void save({ hotkeysEnabled: hotkeysEnabled.checked }); });
+  for (const { key, input } of hotkeyInputs) input?.addEventListener("change", () => {
+    const proposed = { ...settings.hotkeys, [key]: input.value.trim() };
+    const validated = readHotkeys(proposed);
+    if (Object.keys(proposed).some((name) => proposed[name as keyof Hotkeys] !== validated[name as keyof Hotkeys])) {
+      if (hotkeyStatus) hotkeyStatus.textContent = "Недопустимое или повторяющееся сочетание.";
+      input.value = settings.hotkeys[key];
+      return;
+    }
+    if (hotkeyStatus) hotkeyStatus.textContent = "";
+    void save({ hotkeys: validated });
+  });
   toggle.addEventListener("change", () => { void save({ enabled: toggle.checked }); });
   daily.addEventListener("change", () => { void save({ experimentalDaily: daily.checked }); });
   party?.addEventListener("change", () => { void save({ partyEnabled: party.checked }); });
@@ -209,25 +364,88 @@ export async function mountSettings(): Promise<void> {
   });
   handoff?.addEventListener("change", () => { void save({ exactNativeHandoff: handoff.checked }); });
 
-  saveKeysBtn?.addEventListener("click", () => {
-    const yandexApiKey = yandexKeyInput?.value.trim() ?? "";
-    const yandexFolderId = yandexFolderInput?.value.trim() ?? "";
-    const deeplApiKey = deeplKeyInput?.value.trim() ?? "";
-    const libreUrl = libreUrlInput?.value.trim() || DEFAULT_LIBRE_URL;
-    const libreApiKey = libreKeyInput?.value.trim() ?? "";
+  editKeysBtn?.addEventListener("click", () => {
+    if (busy || !available) return;
+    if (editingKeys) resetKeyEditor();
+    else editingKeys = true;
+    render();
+  });
 
+  saveKeysBtn?.addEventListener("click", async () => {
+    if (busy || !available || !settings.enabled || providerKeyFields?.hidden) return;
+    const provider = keyEditorProvider();
+    const all = provider === "auto" && !document.body.classList.contains("popup");
+    const patch: SettingsPatch = {};
     const origins: string[] = [];
-    if (yandexApiKey) origins.push("https://translate.api.cloud.yandex.net/*");
-    if (deeplApiKey) {
-      origins.push(deeplApiKey.endsWith(":fx") ? "https://api-free.deepl.com/*" : "https://api.deepl.com/*");
+    const setKeyStatus = (message: string) => {
+      if (keyStatus) keyStatus.textContent = message;
+      status.textContent = message;
+    };
+
+    const changed = (...inputs: Array<HTMLInputElement | null>) =>
+      inputs.some((input) => input !== null && dirtyKeys.has(input));
+
+    if (provider === "yandex" || (all && changed(yandexKeyInput, yandexFolderInput))) {
+      const key = yandexKeyInput?.value.trim() ?? "";
+      if (!all && !key && !settings.yandexApiKey) {
+        setKeyStatus("Введите API-ключ Yandex Cloud");
+        yandexKeyInput?.focus();
+        return;
+      }
+      Object.assign(patch, { yandexApiKey: key, yandexFolderId: yandexFolderInput?.value.trim() ?? "" });
+      if (key) origins.push("https://translate.api.cloud.yandex.net/*");
     }
-    if (libreUrl.startsWith("https://libretranslate.com")) {
-      origins.push("https://libretranslate.com/*");
+    if (provider === "deepl" || (all && changed(deeplKeyInput))) {
+      const key = deeplKeyInput?.value.trim() ?? "";
+      if (!all && !key && !settings.deeplApiKey) {
+        setKeyStatus("Введите API-ключ DeepL");
+        deeplKeyInput?.focus();
+        return;
+      }
+      Object.assign(patch, { deeplApiKey: key });
+      if (key) origins.push(key.endsWith(":fx") ? "https://api-free.deepl.com/*" : "https://api.deepl.com/*");
     }
-    if (origins.length > 0) {
-      void browser.permissions.request({ origins }).catch(() => false);
+    if (provider === "libretranslate" || (all && changed(libreUrlInput, libreKeyInput))) {
+      const libreUrl = libreUrlInput?.value.trim() || DEFAULT_LIBRE_URL;
+      if (!isAllowedLibreUrl(libreUrl)) {
+        setKeyStatus("Укажите HTTPS URL или локальный HTTP-адрес");
+        libreUrlInput?.focus();
+        return;
+      }
+      Object.assign(patch, { libreUrl, libreApiKey: libreKeyInput?.value.trim() ?? "" });
+      if (new URL(libreUrl).origin === "https://libretranslate.com") {
+        origins.push("https://libretranslate.com/*");
+      }
     }
-    void save({ yandexApiKey, yandexFolderId, deeplApiKey, libreUrl, libreApiKey });
+    if (Object.keys(patch).length === 0) {
+      setKeyStatus("Изменений нет");
+      return;
+    }
+
+    busy = true;
+    render();
+    let granted = false;
+    try {
+      // Request only the selected service's declared origins, directly from the click.
+      granted = origins.length === 0 || await browser.permissions.request({ origins });
+    } catch {
+      // Keep the draft and report the failed permission request below.
+    } finally {
+      busy = false;
+      render();
+    }
+    if (!granted) {
+      setKeyStatus("Доступ к переводчику не предоставлен. Ключ не сохранён.");
+      return;
+    }
+    if (await save(patch)) {
+      resetKeyEditor();
+      render();
+      if (keyStatus) keyStatus.textContent = "Настройки сохранены локально.";
+      void refreshHealth(false);
+    } else {
+      setKeyStatus("Не удалось сохранить ключ");
+    }
   });
 
   remote?.addEventListener("change", () => {
@@ -389,6 +607,7 @@ export async function mountSettings(): Promise<void> {
 
   resetBtn?.addEventListener("click", () => {
     diagnostics.record("settings_reset", "options");
+    resetKeyEditor();
     const defaults = readSettings(undefined);
     void save({
       enabled: defaults.enabled,
@@ -406,6 +625,13 @@ export async function mountSettings(): Promise<void> {
       deeplApiKey: defaults.deeplApiKey,
       libreUrl: defaults.libreUrl,
       libreApiKey: defaults.libreApiKey,
+      answerMode: defaults.answerMode,
+      providerStrategy: defaults.providerStrategy,
+      selectionPolicy: defaults.selectionPolicy,
+      compareProviders: defaults.compareProviders,
+      hotkeysEnabled: defaults.hotkeysEnabled,
+      hotkeys: defaults.hotkeys,
+      shareQuestionContext: defaults.shareQuestionContext,
     });
   });
 

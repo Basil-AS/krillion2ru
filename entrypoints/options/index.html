@@ -44,34 +44,89 @@
             <option value="native">Только встроенный переводчик браузера</option>
           </select>
         </label>
-        <details>
-          <summary>API-ключи: Yandex Cloud, DeepL, LibreTranslate</summary>
-          <div class="card" style="margin-top:8px">
-            <label class="field">
-              <span>Yandex Cloud API Key</span>
-              <input id="yandex-api-key" type="password" autocomplete="off" placeholder="AQVN...">
-            </label>
-            <label class="field">
-              <span>Yandex Folder ID (опционально)</span>
-              <input id="yandex-folder-id" type="text" autocomplete="off" placeholder="b1g...">
-            </label>
-            <label class="field">
-              <span>DeepL Auth Key (Free ключ с :fx или Pro)</span>
-              <input id="deepl-api-key" type="password" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx">
-            </label>
-            <label class="field">
-              <span>LibreTranslate URL</span>
-              <input id="libre-url" type="url" autocomplete="off" placeholder="https://libretranslate.com/translate">
-            </label>
-            <label class="field">
-              <span>LibreTranslate API Key (опционально)</span>
-              <input id="libre-api-key" type="password" autocomplete="off">
-            </label>
-            <button id="save-provider-keys" class="primary" type="button">Сохранить ключи и запросить доступ</button>
+        <div id="provider-key-box" class="provider-key-box" hidden>
+          <button id="edit-provider-keys" type="button" aria-controls="provider-key-fields" aria-expanded="false" hidden>Изменить ключ</button>
+          <div id="provider-key-fields" class="provider-key-fields" hidden>
+            <div class="provider-key-group" data-provider-key-group="yandex" hidden>
+              <label class="field">
+                <span>Yandex Cloud API-ключ</span>
+                <input id="yandex-api-key" type="password" autocomplete="off" spellcheck="false" maxlength="256" placeholder="AQVN...">
+              </label>
+              <label class="field">
+                <span>Folder ID (необязательно)</span>
+                <input id="yandex-folder-id" type="text" autocomplete="off" spellcheck="false" maxlength="128">
+              </label>
+            </div>
+            <div class="provider-key-group" data-provider-key-group="deepl" hidden>
+              <label class="field">
+                <span>DeepL API-ключ (Free / Pro)</span>
+                <input id="deepl-api-key" type="password" autocomplete="off" spellcheck="false" maxlength="256">
+              </label>
+            </div>
+            <div class="provider-key-group" data-provider-key-group="libretranslate" hidden>
+              <label class="field">
+                <span>LibreTranslate URL</span>
+                <input id="libre-url" type="url" autocomplete="off" spellcheck="false" maxlength="256" placeholder="https://libretranslate.com/translate">
+              </label>
+              <label class="field">
+                <span>API-ключ (необязательно)</span>
+                <input id="libre-api-key" type="password" autocomplete="off" spellcheck="false" maxlength="256">
+              </label>
+            </div>
+            <button id="save-provider-keys" class="primary" type="button">Сохранить</button>
+            <small id="provider-key-status" role="status">Ключи хранятся локально.</small>
           </div>
-        </details>
+        </div>
       </section>
 
+      <section class="card" aria-label="Ответы и горячие клавиши">
+        <h2>Ответы и горячие клавиши</h2>
+        <label class="field">Режим ответа
+          <select id="answer-mode" disabled>
+            <option value="auto">Авто</option><option value="translate">Перевод</option>
+            <option value="transliterate">Транслитерация</option><option value="original">Без преобразования</option>
+          </select>
+        </label>
+        <label class="field">Стратегия перевода
+          <select id="provider-strategy" disabled>
+            <option value="fallback">Один / резервный</option><option value="compare">Параллельное сравнение</option>
+          </select>
+        </label>
+        <small>При сбое — следующий доступный сервис; автовозврат к основному после паузы.</small>
+        <div id="compare-settings" hidden>
+          <small>Введённый ответ будет передан каждому выбранному онлайн-сервису. Не более двух.</small>
+          <label class="field">Переводчик 1
+            <select id="compare-provider-1" disabled><option value="">Не выбран</option><option value="google">Google</option><option value="mymemory">MyMemory</option><option value="deepl">DeepL</option><option value="yandex">Yandex</option><option value="libretranslate">LibreTranslate</option></select>
+          </label>
+          <label class="field">Переводчик 2
+            <select id="compare-provider-2" disabled><option value="">Не выбран</option><option value="google">Google</option><option value="mymemory">MyMemory</option><option value="deepl">DeepL</option><option value="yandex">Yandex</option><option value="libretranslate">LibreTranslate</option></select>
+          </label>
+          <label class="field">Выбор варианта
+            <select id="selection-policy" disabled><option value="auto">Авто при однозначности</option><option value="manual">Всегда вручную</option></select>
+          </label>
+          <small id="compare-status" role="status"></small>
+        </div>
+        <label class="toggle"><input id="share-question-context" type="checkbox" disabled> Передавать видимый вопрос DeepL для контекста</label>
+        <small>Только для перевода ответа через DeepL. По умолчанию выключено.</small>
+        <label class="toggle"><input id="hotkeys-enabled" type="checkbox" disabled> Горячие клавиши в поле ответа</label>
+        <div id="hotkey-settings">
+          <label class="field">Режим <input id="hotkey-mode" maxlength="24" disabled></label>
+          <label class="field">Предыдущий вариант <input id="hotkey-previous" maxlength="24" disabled></label>
+          <label class="field">Следующий вариант <input id="hotkey-next" maxlength="24" disabled></label>
+          <label class="field">Вставить без отправки <input id="hotkey-insert" maxlength="24" disabled></label>
+          <label class="field">Оригинал вопроса <input id="hotkey-original" maxlength="24" disabled></label>
+          <small>Формат: Alt+Shift+T, Alt+ArrowUp, Alt+Enter. Esc сворачивает варианты.</small>
+          <small id="hotkey-status" role="status"></small>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Сравнение качества и скорости">
+        <h2>Сравнение переводчиков</h2>
+        <p>Проверка выбранных онлайн-сервисов на независимых языковых примерах без кэша и резервного переводчика. Запросы могут расходовать квоту API.</p>
+        <div class="actions"><button id="benchmark-quick" type="button" disabled>6 примеров</button><button id="benchmark-extended" type="button" disabled>24 примера</button></div>
+        <div id="benchmark-results" role="status" aria-live="polite"></div>
+        <small>Совпадение с эталоном — строгая проверка, не абсолютная оценка качества. Допустимые синонимы могут не совпасть.</small>
+      </section>
       <section class="card" aria-labelledby="sec-bergamot">
         <h2 id="sec-bergamot">Офлайн-движок Bergamot (WASM, MPL-2.0)</h2>
         <label class="toggle"><input id="bergamot-enabled" type="checkbox" disabled> Включить локальный офлайн-перевод Bergamot</label>

@@ -1,5 +1,7 @@
 import { type AmbiguousCandidate, GameStateEngine, type TranslationTicket } from "../../core/game-state";
-import type { DisplayMode } from "../../core/settings";
+import { ANSWER_MODES, ANSWER_MODE_LABELS, DEFAULT_HOTKEYS, matchesHotkey, transliterate, type AnswerMode } from "../../core/answer-workflow";
+import { compareCandidates } from "../../translation/candidates";
+import { DEFAULT_SETTINGS, type Settings, type DisplayMode } from "../../core/settings";
 import { resolveLocalAnswer, resolveLocalCandidates } from "../../entities/local";
 import { type Category, translateQuestion } from "../../i18n/questions";
 import { BERGAMOT_ID } from "../../translation/bergamot-broker";
@@ -8,10 +10,10 @@ import { TranslationFailover } from "../../translation/failover";
 import { MYMEMORY_ID } from "../../translation/mymemory";
 import { NativeAnswerTranslator } from "../../translation/native";
 import { OnlineTranslationClient } from "../../translation/online-client";
-import { providerDisplayName } from "../../translation/providers";
+import { providerDisplayName, resolveOnlineProviderOrder } from "../../translation/providers";
 import { QuestionPreviewController } from "../../translation/question-preview";
 import { RemoteAnswerTranslator } from "../../translation/remote-client";
-import { isPlayableGameRoute, routeSessionKey } from "./registry";
+import { classifyKrillionRoute, isPlayableGameRoute, routeSessionKey } from "./registry";
 import { VERDICT_SELECTOR, VerdictLocalizer } from "./verdict";
 
 const CARD = ".ds-card";
@@ -30,6 +32,14 @@ type Surface = Readonly<{
   submit: HTMLButtonElement | null;
 }>;
 type PromptChange = Readonly<{ node: Text; original: string; translated: string }>;
+type PlaceholderChange = Readonly<{ input: HTMLInputElement; original: string; translated: string }>;
+
+const INPUT_PLACEHOLDERS = new Map<string, string>([
+  ["type one answer…", "введите ответ…"],
+  ["type one answer...", "введите ответ…"],
+  ["type your answer…", "введите ответ…"],
+  ["type your answer...", "введите ответ…"],
+]);
 
 function visible(element: HTMLElement): boolean {
   if (!element.isConnected || element.closest(BLOCKED) || !element.getClientRects().length) return false;
@@ -139,6 +149,11 @@ export class DailyLocalizer {
   private readonly remote = new RemoteAnswerTranslator();
   private readonly verdict = new VerdictLocalizer();
   private displayMode: DisplayMode = "ru";
+  private workflow = DEFAULT_SETTINGS;
+  private answerMode: AnswerMode = "auto";
+  private workflowKey = "";
+  private modeButton?: HTMLButtonElement;
+  private collapsedCandidates = false;
   private bergamotEnabled = false;
   private onlineEnabled = false;
   private remoteEnabled = false;
@@ -153,11 +168,12 @@ export class DailyLocalizer {
     ready: () => this.bergamotEnabled && !this.doc.hidden,
     translate: (request, signal) => this.bergamot.translate("ru-en", request.text, this.category, signal),
   }, {
-    id: ONLINE_MULTI_ID, privacy: "remote",
+    id: ONLINE_MULTI_ID, privacy: "remote", managesHealth: true, budgetWeight: 3,
     ready: () => this.onlineEnabled && !this.doc.hidden,
-    translate: async (request, signal) => {
+    translate: async (request, signal, budgetMs) => {
       if (!this.canOnlineAnswer(request.text)) return null;
-      const res = await this.online.translate("ru", "en", request.text, this.category, signal);
+      const res = await this.online.translate("ru", "en", request.text, this.category, signal, this.questionContext(), Math.max(1, budgetMs - 100));
+      if (signal.aborted) return null;
       this.lastOnlineProvider = res?.provider ?? "";
       return res?.text ?? null;
     },
@@ -196,6 +212,7 @@ export class DailyLocalizer {
   private sequence = 0;
   private round = 0;
   private lastSessionKey = "";
+  private placeholderChange?: PlaceholderChange;
 
   constructor(private readonly doc: Document) {}
 
@@ -208,6 +225,69 @@ export class DailyLocalizer {
     } catch {
       this.failOpen();
     }
+  }
+
+  setWorkflow(settings: Settings): void {
+    // Store only in memory; no credentials are rendered in the game.
+    const key = JSON.stringify([settings.answerMode, settings.providerStrategy, settings.selectionPolicy,
+      settings.compareProviders, settings.hotkeysEnabled, settings.hotkeys, settings.shareQuestionContext, settings.autoTranslateOnline, settings.bergamotEnabled, settings.remoteMyMemory,
+      settings.partyEnabled, settings.provider, settings.yandexApiKey, settings.yandexFolderId,
+      settings.deeplApiKey, settings.libreUrl, settings.libreApiKey]);
+    if (key === this.workflowKey) return;
+    if (this.workflow.answerMode !== settings.answerMode) this.answerMode = settings.answerMode;
+    this.workflow = settings;
+    this.workflowKey = key;
+    this.online.reset();
+    this.failover.reset();
+    if (this.active) {
+      this.state.setDraft("", this.composing);
+      this.refresh();
+    }
+  }
+
+  private isGameRoute(): boolean {
+    const path = this.doc.location.pathname;
+    return isPlayableGameRoute(path) && (classifyKrillionRoute(path) !== "party" || this.workflow.partyEnabled);
+  }
+
+  private questionContext(): string | undefined {
+    return this.workflow.shareQuestionContext ? (translateQuestion(this.source)?.text ?? this.source).slice(0, 1024) : undefined;
+  }
+
+  private cycleMode(): void {
+    this.answerMode = ANSWER_MODES[(ANSWER_MODES.indexOf(this.answerMode) + 1) % ANSWER_MODES.length] ?? "auto";
+    this.resolveDraft(true);
+  }
+
+  private handleShortcut(event: KeyboardEvent, surface: Surface): boolean {
+    if (!this.workflow.hotkeysEnabled || !surface.input || surface.input.disabled || surface.input.readOnly || this.composing || event.repeat || !this.isGameRoute() ||
+        this.doc.hidden || this.doc.querySelector('dialog[open], [role="dialog"][aria-modal="true"]:not([hidden])')) return false;
+    const keys = this.workflow.hotkeys ?? DEFAULT_HOTKEYS;
+    const result = this.state.snapshot().translation;
+    const candidates = result.kind === "ready" || result.kind === "ambiguous" ? result.candidates ?? [] : [];
+    if (matchesHotkey(event, keys.mode)) this.cycleMode();
+    else if (matchesHotkey(event, keys.original)) this.setDisplayMode(this.displayMode === "original" ? (this.workflow.displayMode === "original" ? "bilingual" : this.workflow.displayMode) : "original");
+    else if (matchesHotkey(event, keys.insert)) {
+      const equivalent = this.state.readyEquivalent();
+      if (!equivalent || surface.input?.value !== this.state.snapshot().draft) return false;
+      this.insertIntoInput(surface, equivalent);
+    } else if (candidates.length && (matchesHotkey(event, keys.previous) || matchesHotkey(event, keys.next))) {
+      const index = candidates.findIndex((item) => item.equivalent === this.state.readyEquivalent());
+      const delta = matchesHotkey(event, keys.previous) ? -1 : 1;
+      const next = index < 0 ? (delta < 0 ? candidates.length - 1 : 0) : (index + delta + candidates.length) % candidates.length;
+      this.collapsedCandidates = false;
+      const candidate = candidates[next];
+      if (!candidate) return false;
+      this.state.selectEquivalent(candidate.equivalent);
+      this.resolveDraft();
+    } else if (event.key === "Escape" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+        candidates.length && !this.collapsedCandidates) {
+      this.collapsedCandidates = true;
+      this.resolveDraft();
+    } else return false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return true;
   }
 
   setDisplayMode(mode: DisplayMode): void {
@@ -375,7 +455,7 @@ export class DailyLocalizer {
       el.setAttribute("data-kr2-prompt-orig", "");
       el.lang = "en";
       el.style.cssText =
-        "font-size:12px;line-height:1.3;opacity:.7;margin-top:4px;text-align:center;font-weight:400;letter-spacing:.01em;pointer-events:none;user-select:text;overflow-wrap:anywhere";
+        "font-size:14px;line-height:1.35;opacity:.7;margin-top:4px;text-align:center;font-weight:400;letter-spacing:.01em;pointer-events:none;user-select:text;overflow-wrap:anywhere";
       this.promptOriginal = el;
     }
     const text = this.change.original.trim();
@@ -433,7 +513,7 @@ export class DailyLocalizer {
   }
 
   private refreshUnsafe(): void {
-    const onGameRoute = isPlayableGameRoute(this.doc.location.pathname);
+    const onGameRoute = this.isGameRoute();
     const currentSession = routeSessionKey(this.doc.location);
     if (!onGameRoute || (this.lastSessionKey && this.lastSessionKey !== currentSession)) {
       this.questionTranslation.reset();
@@ -479,6 +559,7 @@ export class DailyLocalizer {
       }
     }
 
+    this.syncInputPlaceholder(surface);
     if (this.displayMode !== "original") {
       this.verdict.localizeWithin(surface.card);
       const root = surface.card.closest(".ds-root");
@@ -505,8 +586,45 @@ export class DailyLocalizer {
     const vw = view?.innerWidth ?? 540;
     const bottomPx = rect.height > 0 ? Math.max(12, Math.round(vh - rect.top + 10)) : 120;
     this.panel.style.bottom = `${bottomPx}px`;
-    const targetWidth = rect.width > 120 ? Math.min(Math.round(rect.width), vw - 20) : Math.min(540, vw - 20);
-    this.panel.style.width = `${Math.max(240, targetWidth)}px`;
+
+    // The form can span the whole viewport while the native controls are centered.
+    // Measure the visible row, not the outer form or a potentially full-width inner wrapper.
+    const controlRects = [surface.input, surface.submit]
+      .filter((element): element is HTMLInputElement | HTMLButtonElement => element !== null)
+      .map((element) => element.getBoundingClientRect())
+      .filter((bounds) => bounds.width > 0 && bounds.height > 0);
+    const rowRects = [...controlRects];
+    const inner = surface.dock.querySelector<HTMLElement>(".ds-dock-inner");
+    if (controlRects.length > 0 && inner && surface.input && surface.submit &&
+        inner.contains(surface.input) && inner.contains(surface.submit)) {
+      const rowTop = Math.min(...controlRects.map((bounds) => bounds.top));
+      const rowBottom = Math.max(...controlRects.map((bounds) => bounds.bottom));
+      const innerWidth = inner.getBoundingClientRect().width;
+      for (const child of inner.children) {
+        if (!(child instanceof HTMLElement) || !visible(child)) continue;
+        const bounds = child.getBoundingClientRect();
+        // Include adjacent native controls (e.g. the timer), not full-width progress rows.
+        if (bounds.width > 0 && bounds.height > 0 && bounds.width < innerWidth - 1 &&
+            bounds.top < rowBottom && bounds.bottom > rowTop) {
+          rowRects.push(bounds);
+        }
+      }
+    }
+
+    const fallbackWidth = Math.min(540, Math.max(1, vw - 20));
+    let left = (vw - fallbackWidth) / 2;
+    let right = left + fallbackWidth;
+    if (rowRects.length > 0) {
+      const rowLeft = Math.max(0, Math.min(...rowRects.map((bounds) => bounds.left)));
+      const rowRight = Math.min(vw, Math.max(...rowRects.map((bounds) => bounds.right)));
+      if (rowRight > rowLeft) {
+        left = rowLeft;
+        right = rowRight;
+      }
+    }
+    this.panel.style.left = `${left}px`;
+    this.panel.style.transform = "none";
+    this.panel.style.width = `${right - left}px`;
   }
 
   private ensurePanelMounted(surface: Surface): void {
@@ -565,11 +683,10 @@ export class DailyLocalizer {
     }, { capture: true, signal: this.listeners.signal });
 
     this.doc.defaultView?.addEventListener("keydown", (event) => {
-      if (!this.exactNativeHandoff || !event.isTrusted || event.defaultPrevented ||
-          event.key !== "Enter" || event.isComposing || event.keyCode === 229 ||
-          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-          event.target !== input) return;
+      if (!event.isTrusted || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.target !== input) return;
       try {
+        if (this.handleShortcut(event, surface)) return;
+        if (!this.exactNativeHandoff || event.key !== "Enter" || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         this.handoffExact(surface);
       } catch {
         this.failOpen();
@@ -583,6 +700,13 @@ export class DailyLocalizer {
       if (typeof ResizeObs === "function") {
         this.dockResizeObserver = new ResizeObs(reposition);
         this.dockResizeObserver.observe(surface.dock);
+        this.dockResizeObserver.observe(input);
+        this.dockResizeObserver.observe(submit);
+        const inner = surface.dock.querySelector(".ds-dock-inner");
+        if (inner) {
+          this.dockResizeObserver.observe(inner);
+          for (const child of inner.children) this.dockResizeObserver.observe(child);
+        }
       }
     }
     this.createPanel(surface);
@@ -591,7 +715,7 @@ export class DailyLocalizer {
   private handoffExact(surface: Surface): void {
     if (!this.enabled || this.faulted || this.doc.hidden || this.composing ||
         this.active !== surface || !surface.input || !surface.submit ||
-        !isPlayableGameRoute(this.doc.location.pathname) ||
+        !this.isGameRoute() || this.answerMode === "original" ||
         surface.submit.disabled || surface.submit.getAttribute("aria-disabled") === "true" ||
         surface.input.disabled || surface.input.readOnly) return;
     const draft = surface.input.value;
@@ -604,10 +728,12 @@ export class DailyLocalizer {
     const raw = this.change?.node === current.label && this.change.translated === current.label.data
       ? this.change.original : current.label.data;
     if (raw.trim() !== this.source) return;
-    if (!this.machinePreview) {
+    if (this.answerMode === "transliterate") {
+      if (transliterate(draft).trim() !== ready) return;
+    } else if (!this.machinePreview) {
       const local = resolveLocalAnswer(draft, this.category);
       if (local.kind !== "ready" || local.equivalent !== ready) return;
-    } else if (!this.onlineEnabled && !this.bergamotEnabled) {
+    } else if (!this.onlineEnabled && !this.bergamotEnabled && this.native.status !== "ready") {
       return;
     }
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
@@ -626,9 +752,11 @@ export class DailyLocalizer {
     const originalButton = this.doc.createElement("button");
     const preview = this.doc.createElement("button");
     preview.setAttribute("data-kr2-preview", "");
+    const modeButton = this.doc.createElement("button");
+    modeButton.setAttribute("data-kr2-answer-mode", "");
     const nativeButton = this.doc.createElement("button");
     const questionButton = this.doc.createElement("button");
-    for (const button of [originalButton, preview, nativeButton, questionButton]) {
+    for (const button of [originalButton, preview, modeButton, nativeButton, questionButton]) {
       button.type = "button";
       button.style.cssText = "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:.25em .5em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer";
       if (this.doc.defaultView?.matchMedia("(any-pointer: coarse)").matches) {
@@ -655,7 +783,12 @@ export class DailyLocalizer {
     questionPreview.setAttribute("aria-live", "polite");
     show(questionPreview, false);
     questionButton.title = "Подготовить локальную модель английский — русский. Оригинальный вопрос останется видимым.";
-    panel.append(originalButton, original, preview, status, candidatesBox, nativeButton, questionButton, questionPreview);
+    panel.append(originalButton, original, modeButton, preview, status, candidatesBox, nativeButton, questionButton, questionPreview);
+    modeButton.addEventListener("click", (event) => {
+      if (!event.isTrusted || this.active !== surface || this.doc.hidden) return;
+      this.cycleMode();
+      surface.input?.focus({ preventScroll: true });
+    });
     questionButton.addEventListener("click", (event) => {
       if (!event.isTrusted || !this.enabled || !this.active || this.doc.hidden) return;
       const previous = this.active;
@@ -694,6 +827,7 @@ export class DailyLocalizer {
       this.insertIntoInput(current, equivalent);
     });
     this.panel = panel;
+    this.modeButton = modeButton;
     this.originalButton = originalButton;
     this.original = original;
     this.preview = preview;
@@ -716,25 +850,29 @@ export class DailyLocalizer {
 
   private canRemote(draft: string): boolean {
     return this.remoteEnabled && !this.doc.hidden &&
-      isPlayableGameRoute(this.doc.location.pathname) && this.trustedDraft === draft;
+      this.isGameRoute() && this.trustedDraft === draft;
   }
 
   private canOnlineAnswer(draft: string): boolean {
     return this.onlineEnabled && !this.doc.hidden &&
-      isPlayableGameRoute(this.doc.location.pathname) &&
-      (this.trustedDraft === draft || /[\u0400-\u04ff]/u.test(draft));
+      this.isGameRoute() && this.trustedDraft === draft;
   }
 
   private resolveDraft(force = false): void {
     if (!this.active?.input) return;
     const draft = this.active.input.value;
     if (force && !this.composing) this.state.setDraft("", false);
+    if (this.state.snapshot().draft !== draft || force) this.collapsedCandidates = false;
     this.state.setDraft(draft, this.composing);
-    if (!this.composing && /[\u0400-\u04ff]/u.test(draft) && this.state.snapshot().translation.kind === "idle") {
+    if (this.answerMode !== "original" && !this.composing && /[\u0400-\u04ff]/u.test(draft) && this.state.snapshot().translation.kind === "idle") {
       const ticket = this.state.startTranslation();
       if (ticket) {
         this.machinePreview = false;
         this.machineProvider = "";
+        if (this.answerMode === "transliterate") {
+          const equivalent = transliterate(ticket.draft).trim();
+          this.state.finishTranslation(ticket, equivalent ? { kind: "ready", equivalent } : { kind: "unavailable" });
+        } else {
         const local = resolveLocalAnswer(ticket.draft, this.category);
         if (local.kind === "ambiguous") {
           const candidates = resolveLocalCandidates(ticket.draft, this.category);
@@ -753,11 +891,11 @@ export class DailyLocalizer {
           const bergamotCached = this.bergamotEnabled
             ? this.bergamot.cached("ru-en", ticket.draft, this.category)
             : null;
-          const onlineCached = this.canOnlineAnswer(ticket.draft)
+          const onlineCached = this.canOnlineAnswer(ticket.draft) && !this.workflow.shareQuestionContext
             ? this.online.cached("ru", "en", ticket.draft, this.category)
             : null;
           const remoteCached = this.canRemote(ticket.draft) ? this.remote.cached(ticket.draft, this.source) : null;
-          if (nativeCached !== null || bergamotCached !== null || onlineCached !== null || remoteCached !== null) {
+          if (this.workflow.providerStrategy !== "compare" && (nativeCached !== null || bergamotCached !== null || onlineCached !== null || remoteCached !== null)) {
             this.machineProvider = nativeCached !== null
               ? "browser-native"
               : bergamotCached !== null
@@ -773,13 +911,14 @@ export class DailyLocalizer {
             this.scheduleMachine(ticket, this.source);
           }
         }
+        }
       }
     }
     const result = this.state.snapshot().translation;
-    const candidates = result.kind === "ambiguous" ? (result.candidates ?? []) : [];
+    const candidates = result.kind === "ambiguous" || result.kind === "ready" ? (result.candidates ?? []) : [];
     this.renderDraft(this.state.readyEquivalent(),
-      result.kind === "ambiguous" ? "Неоднозначное название — уточните год" :
-      result.kind === "pending" ? "Перевод ответа…" :
+      result.kind === "ambiguous" ? (this.machinePreview ? "Выберите вариант перевода" : "Неоднозначное название — уточните год") :
+      result.kind === "pending" ? (this.workflow.providerStrategy === "compare" ? "Сравнение переводов…" : "Перевод ответа…") :
       result.kind === "unavailable" ? (this.machinePreview ? "Перевод недоступен" : "Локальное соответствие не найдено") : "",
       candidates);
   }
@@ -788,10 +927,25 @@ export class DailyLocalizer {
     const timer = setTimeout(() => {
       ticket.signal.removeEventListener("abort", cancel);
       if (ticket.signal.aborted) return;
+      if (this.workflow.providerStrategy === "compare") {
+        const localStart = performance.now();
+        const local = this.failover.translate({ text: ticket.draft, question }, ticket.signal, new Set<string>()).then((result) =>
+          result ? [{ text: result.text, provider: result.provider, elapsedMs: performance.now() - localStart }] : []);
+        const online = this.canOnlineAnswer(ticket.draft) ? this.online.compare(ticket.draft, this.category, this.workflow.compareProviders, ticket.signal, this.questionContext()) : Promise.resolve([]);
+        void Promise.all([local, online]).then(([localResults, onlineResults]) => {
+          const result = compareCandidates([...localResults, ...onlineResults].map((item) => ({ ...item, provider: providerDisplayName(item.provider) })), this.workflow.selectionPolicy);
+          if (this.state.finishTranslation(ticket, result)) {
+            this.machineProvider = "";
+            this.resolveDraft();
+          }
+        }, () => { if (this.state.finishTranslation(ticket, { kind: "unavailable" })) this.resolveDraft(); });
+        return;
+      }
       const allowedRemote = new Set<string>();
       if (this.canOnlineAnswer(ticket.draft)) allowedRemote.add(ONLINE_MULTI_ID);
-      if (this.canRemote(ticket.draft)) allowedRemote.add(MYMEMORY_ID);
-      void this.failover.translate({ text: ticket.draft, question }, ticket.signal, allowedRemote).then((result) => {
+      // The online broker already includes MyMemory; do not retry the same service twice.
+      if (!allowedRemote.has(ONLINE_MULTI_ID) && this.canRemote(ticket.draft)) allowedRemote.add(MYMEMORY_ID);
+      void this.failover.translate({ text: ticket.draft, question }, ticket.signal, allowedRemote, allowedRemote.has(ONLINE_MULTI_ID) ? 1800 : 800).then((result) => {
         if (this.state.finishTranslation(ticket, result === null
           ? { kind: "unavailable" } : { kind: "ready", equivalent: result.text })) {
           this.machineProvider = result?.provider === ONLINE_MULTI_ID
@@ -817,12 +971,25 @@ export class DailyLocalizer {
     const machineLabel = this.machineProvider
       ? `${providerDisplayName(this.machineProvider)}: `
       : "Машинный перевод: ";
-    const label = equivalent === null ? "" : `${this.machinePreview ? machineLabel : "Использовать: "}${equivalent}`;
+    const label = equivalent === null ? "" : `${this.answerMode === "transliterate" ? "Транслит: " : this.machinePreview ? machineLabel : "Использовать: "}${equivalent}`;
+    if (this.modeButton) {
+      const title = ANSWER_MODE_LABELS[this.answerMode];
+      if (this.modeButton.textContent !== title) this.modeButton.textContent = title;
+      this.modeButton.title = `Режим ответа (${this.workflow.hotkeys.mode})`;
+      show(this.modeButton, !!this.active?.input?.value || this.answerMode !== "auto");
+    }
     if (this.preview.textContent !== label) this.preview.textContent = label;
-    show(this.status, !!message);
-    if (this.status.textContent !== message) this.status.textContent = message;
+    const onlineOrder = resolveOnlineProviderOrder(this.workflow);
+    const primary = onlineOrder[0];
+    const reserve = this.machinePreview && this.workflow.providerStrategy !== "compare" && primary &&
+      this.machineProvider && this.machineProvider !== primary &&
+      onlineOrder.some((id) => id === this.machineProvider);
+    this.preview.title = reserve ? `Резервный переводчик: ${providerDisplayName(primary)} → ${providerDisplayName(this.machineProvider)}` : "";
+    const status = message || (reserve && equivalent !== null ? "Резерв" : "");
+    show(this.status, !!status);
+    if (this.status.textContent !== status) this.status.textContent = status;
     if (this.candidatesBox) {
-      const key = candidates.map((c) => c.equivalent).join("\0");
+      const key = JSON.stringify([candidates.map((c) => [c.equivalent, c.label]), equivalent]);
       if (this.candidatesBox.dataset.kr2Key !== key) {
         this.candidatesBox.dataset.kr2Key = key;
         this.candidatesBox.replaceChildren();
@@ -830,8 +997,11 @@ export class DailyLocalizer {
         for (const candidate of candidates) {
           const btn = this.doc.createElement("button");
           btn.type = "button";
-          btn.textContent = `Выбрать: ${candidate.label}`;
+          btn.textContent = this.machinePreview ? candidate.label : `Выбрать: ${candidate.label}`;
+          btn.setAttribute("data-kr2-candidate", "");
+          btn.setAttribute("aria-pressed", String(equivalent === candidate.equivalent));
           btn.style.cssText = "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:.25em .5em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer";
+          if (equivalent === candidate.equivalent) { btn.style.background = "rgba(56,189,248,.18)"; btn.style.borderColor = "#67e8f9"; }
           if (coarse) {
             btn.style.minHeight = "44px";
             btn.style.minWidth = "44px";
@@ -846,12 +1016,15 @@ export class DailyLocalizer {
                 snapshot.generation !== this.state.snapshot().generation ||
                 current.input.value !== snapshot.draft ||
                 current.input.disabled || current.input.readOnly) return;
-            this.insertIntoInput(current, candidate.equivalent);
+            if (this.machinePreview) {
+              if (this.state.selectEquivalent(candidate.equivalent)) this.resolveDraft();
+              current.input.focus({ preventScroll: true });
+            } else this.insertIntoInput(current, candidate.equivalent);
           });
           this.candidatesBox.append(btn);
         }
       }
-      show(this.candidatesBox, candidates.length > 0);
+      show(this.candidatesBox, candidates.length > 0 && !this.collapsedCandidates);
     }
     const nativeStatus = this.native.status;
     const showSetup = !this.onlineEnabled && nativeStatus !== "unsupported" && nativeStatus !== "ready";
@@ -894,6 +1067,31 @@ export class DailyLocalizer {
     }
   }
 
+  private syncInputPlaceholder(surface: Surface): void {
+    const input = surface.input;
+    if (!input || this.displayMode === "original") {
+      this.restoreInputPlaceholder();
+      return;
+    }
+    if (this.placeholderChange?.input === input && input.placeholder === this.placeholderChange.translated) {
+      return;
+    }
+    this.restoreInputPlaceholder();
+    const original = input.placeholder;
+    const translated = INPUT_PLACEHOLDERS.get(original.trim().toLowerCase());
+    if (!translated || translated === original) return;
+    this.placeholderChange = { input, original, translated };
+    input.placeholder = translated;
+  }
+
+  private restoreInputPlaceholder(): void {
+    const change = this.placeholderChange;
+    this.placeholderChange = undefined;
+    if (change && change.input.placeholder === change.translated) {
+      change.input.placeholder = change.original;
+    }
+  }
+
   private restorePrompt(): void {
     const change = this.change;
     this.change = undefined;
@@ -907,11 +1105,14 @@ export class DailyLocalizer {
     this.dockResizeObserver?.disconnect();
     this.dockResizeObserver = undefined;
     this.restorePrompt();
+    this.restoreInputPlaceholder();
     this.promptOriginal?.remove();
     this.promptOriginal = undefined;
     this.verdict.restoreAll();
     this.panel?.remove();
     this.panel = undefined;
+    this.modeButton = undefined;
+    this.collapsedCandidates = false;
     this.original = undefined;
     this.originalButton = undefined;
     this.preview = undefined;

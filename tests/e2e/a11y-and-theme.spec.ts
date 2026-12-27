@@ -82,3 +82,104 @@ test("options/popup WCAG 2.2 AA contrast (light & dark), keyboard navigation, 32
     await context.close();
   }
 });
+
+test("provider credentials appear inline only when relevant in popup and options", async () => {
+  const context = await chromium.launchPersistentContext("", {
+    channel: "chromium",
+    headless: true,
+    args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+  });
+  try {
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
+    const extensionId = new URL(worker.url()).host;
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(`chrome-extension://${extensionId}/popup.html`);
+    const select = page.locator("#provider-select");
+    const fields = page.locator("#provider-key-fields");
+    const deepL = page.locator("#deepl-api-key");
+    const yandex = page.locator("#yandex-api-key");
+    const save = page.locator("#save-provider-keys");
+    const edit = page.locator("#edit-provider-keys");
+    await expect(select).toBeEnabled();
+    await expect(fields).toBeHidden();
+    await select.selectOption("deepl");
+    await expect(deepL).toBeVisible();
+    await expect(deepL).toHaveAttribute("type", "password");
+    await expect(yandex).toBeHidden();
+    await save.click();
+    await expect(page.locator("#provider-key-status")).toContainText("Введите API-ключ DeepL");
+    await deepL.fill("unsaved-test-placeholder:fx");
+    await select.selectOption("google");
+    await expect(fields).toBeHidden();
+    await expect(edit).toBeHidden();
+    await select.selectOption("deepl");
+    await expect(deepL).toHaveValue("");
+    await select.selectOption("yandex");
+    await expect(yandex).toBeVisible();
+    await expect(page.locator("#yandex-folder-id")).toBeVisible();
+    await expect(deepL).toBeHidden();
+    await select.selectOption("libretranslate");
+    await expect(page.locator("#libre-url")).toBeVisible();
+    await expect(page.locator("#libre-api-key")).toBeVisible();
+    await expect(yandex).toBeHidden();
+    await page.locator("#libre-url").fill("http://example.invalid/translate");
+    await save.click();
+    await expect(page.locator("#provider-key-status")).toContainText("HTTPS URL");
+    expect(await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    )).toBe(false);
+
+    // Seed synthetic stored credentials without granting permissions or contacting providers.
+    await page.evaluate(async () => {
+      const storage = (globalThis as unknown as {
+        chrome: { storage: { local: {
+          get: (key: string) => Promise<Record<string, Record<string, unknown>>>;
+          set: (value: Record<string, unknown>) => Promise<void>;
+        } } };
+      }).chrome.storage.local;
+      const key = "krillion2ru.settings.v1";
+      const stored = await storage.get(key);
+      await storage.set({ [key]: {
+        ...stored[key],
+        provider: "deepl",
+        deeplApiKey: "synthetic-deepl:fx",
+        yandexApiKey: "synthetic-yandex",
+      } });
+    });
+    await expect(select).toHaveValue("deepl");
+    await expect(fields).toBeHidden();
+    await expect(edit).toContainText("Ключ сохранён");
+    await edit.click();
+    await expect(deepL).toHaveValue("synthetic-deepl:fx");
+    await deepL.fill("");
+    // Clearing an existing key requires no new network permission.
+    await save.click();
+    await expect(deepL).toBeVisible();
+    await expect(deepL).toHaveValue("");
+    await expect(select).toBeEnabled();
+    await page.reload();
+    await expect(select).toHaveValue("deepl");
+    await expect(deepL).toHaveValue("");
+    await select.selectOption("yandex");
+    await expect(edit).toContainText("Ключ сохранён");
+    await edit.click();
+    await expect(yandex).toHaveValue("synthetic-yandex");
+
+    await page.goto(`chrome-extension://${extensionId}/options.html`);
+    await expect(select).toBeEnabled();
+    await select.selectOption("auto");
+    await expect(fields).toBeHidden();
+    await edit.click();
+    await expect(yandex).toBeVisible();
+    await expect(deepL).toBeVisible();
+    await expect(page.locator("#libre-url")).toBeVisible();
+    await edit.click();
+    await expect(fields).toBeHidden();
+    await select.selectOption("deepl");
+    await expect(deepL).toBeVisible();
+    await expect(yandex).toBeHidden();
+  } finally {
+    await context.close();
+  }
+});

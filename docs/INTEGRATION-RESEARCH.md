@@ -79,7 +79,28 @@ Unknown visible English questions can now receive a separate native-browser ENâ†
 
 - **Scope**: Public unauthenticated Daily (`/`), Unlimited (`/unlimited/classic`), and Puffer Party lobby (`/party`) inspected in Chromium with the production MV3 build loaded; no automated server submissions performed.
 - **Observed layout**: Root `.ds-root[data-phase="intro|preview|answering"]` (and `.ds-root.pf-root` on `/party`). Active gameplay uses a split layout: `.ds-card` inside `.ds-stage > .ds-world` contains `.rnd`, `.prompt` (plain text node), and `.hint`, while `input.ds-input` and `button.ds-dive-btn` live in a sibling `<form class="ds-dock">`.
+- **Overlay alignment contract**: The outer `.ds-dock` and its `.ds-dock-inner` wrapper may span the viewport. The extension-owned fixed panel aligns horizontally to the actual visible input/submit row and adjacent native controls, with viewport clipping and resize observation; it must not inherit the full form width. Validate centered and narrow-width synthetic layouts without changing native geometry.
 - **Phase lifecycle**: Clicking `.ds-begin-btn` enters `data-phase="preview"` (~2 s, `.ds-card .prompt` visible, `form.ds-dock` not mounted yet) before transitioning to `data-phase="answering"` (`form.ds-dock` mounted).
 - **Hydration & React safety**: Running DOM localization before Next.js hydration completes triggers React error `#418`. Deferring initial localization until `window.load` + hydration settle and mounting the live-site `[data-kr2-daily]` panel onto `document.body` (`position: fixed`) eliminates hydration errors (`pageerror: []`) and prevents reconciler conflicts inside React-managed `form.ds-dock`.
-- **Puffer Party boundary**: `.pf-door` lobby inputs (nickname `maxlength="16"`, room code `maxlength="4"`) are explicitly excluded from `DailyLocalizer`; active round `.ds-card` + `form.ds-dock` reuse the same gameplay adapter contract. Synthetic regression coverage added in `tests/e2e/live-layout.spec.ts`.
+- **Puffer Party boundary**: `.pf-door` lobby inputs (nickname `maxlength="16"`, room code `maxlength="4"`) are explicitly excluded from `DailyLocalizer`; active round `.ds-card` + `form.ds-dock` reuse the same gameplay adapter contract. The Party text walker excludes the extension-owned `[data-kr2-prompt-orig]` in addition to the native active prompt; the English original must not be retranslated. Synthetic regression coverage added in `tests/e2e/live-layout.spec.ts`.
 
+
+
+### Party room settings and chat chrome (2026-12-27)
+
+- Source category: user-visible screenshot evidence of the official room settings and chat panels, not a live DOM capture. Only static UI semantics are recorded; no private room information, player identifiers, chat content, image or raw data is retained.
+- Visible room controls: Room settings, lives, minimum turn time, seats, heart cap, points per heart, room visibility, wake/start, auto-join and invite. Numeric values and controls belong to the site; translate exact text labels only, not values or actions.
+- Visible chat controls: Chat, Players, Turn chat off/on, Send and the message input placeholder. Localize exact chrome text and known placeholder/accessible labels reversibly; never read, replace, send or store message values.
+- System notices in the chat log are not yet structurally distinguished from player messages in verified DOM evidence. Keep the entire chat log excluded until an authorized DOM inspection confirms a safe semantic discriminator. Do not infer system status from arbitrary message text. No private room navigation or join performed.
+- Status: visible wording confirmed by supplied images; exact DOM structure not independently verified. Synthetic Party fixtures cover reversible static label/attribute translation, untouched user-generated chat, input values, code, names, time and numeric controls. Native behavior and actual room rendering still require manual acceptance.
+
+### Themed-pack active forms (2026-12-27)
+
+- Opened public Lexicon, Movies, Sports and Geography from the packs catalog, started the unauthenticated individual entry flow and waited for the native answer field. No answers were entered or submitted; no challenge content or identifiers are retained.
+- Each active form exposes exactly one `.ds-card`, `.prompt`, `form.ds-dock`, `input.ds-input[aria-label="Your answer"]`, and `button.ds-dive-btn`. The catalog links redirect to root routes with a game query parameter. Classify the four root routes explicitly; require the same visible compatible form contract before attaching.
+- This confirms the live DOM contract, not production-extension rendering or real provider acceptance. The new installed-extension checks use synthetic fixtures. The Party active round and Archive game remain separate manual acceptance gates.
+
+
+## Runtime translation failure integration
+
+The same verified active-question/input contract is retained: no new page selectors, game API calls or submission hooks. The installed Chromium synthetic fixture exercises a stalled online service, cancellation of its fetch, reserve preview, a second draft bypassing the stalled service, and untouched original input/native submit. Unit tests cover rate limit, credentials, quota, cancellation, late response and recovery. No claims of live provider reliability or physical-device performance.

@@ -1,7 +1,18 @@
-import { translateNavigationAriaLabel, translateNavigationLabel } from "../../i18n/navigation";
+import { translateMenuLabel, translateNavigationAriaLabel, translateNavigationLabel } from "../../i18n/navigation";
 
-const ROOT = 'nav, [role="navigation"], #site-menu, .ds-intro-inner, .ds-hud, .ds-dock, .ds-card';
-const CONTROL = 'a[href], button, [role="link"], [role="button"], .ds-hud .label, .ds-prompt-count, .ds-card .rnd, .ds-card .hint, .ds-tagline, #site-menu h2, #site-menu p';
+const ROOT = 'nav, [role="navigation"], #site-menu, .ds-intro-inner, .ds-tagline, .ds-subline, .ds-hud, .ds-dock, .ds-card';
+const CONTROL = 'a[href], button, [role="link"], [role="button"], .ds-hud .label, .ds-prompt-count, .ds-card .rnd, .ds-card .hint, .ds-tagline, .ds-subline, #site-menu h2, #site-menu p';
+// Only localized site-menu text receives Cyrillic-friendly typography. Do not
+// alter dimensions, controls, icons, native colors or untranslated elements.
+const MENU_TEXT_STYLE = [
+  ["font-family", 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'],
+  ["letter-spacing", "0.035em"],
+  ["line-height", "1.25"],
+  ["overflow-wrap", "anywhere"],
+] as const;
+type StylePropertyChange = Readonly<{ property: string; original: string; originalPriority: string; applied: string; appliedPriority: string }>;
+type MenuStyleChange = { count: number; properties: readonly StylePropertyChange[] };
+
 const EXCLUDED = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [aria-live], [hidden], [aria-hidden="true"], script, style, svg, .prompt, [data-kr2-daily], [data-kr2-review]';
 
 type Change = Readonly<{
@@ -9,6 +20,8 @@ type Change = Readonly<{
   control: Element;
   original: string;
   translated: string;
+  menuScope: boolean;
+  menuLabel?: HTMLElement;
 }>;
 
 type AriaChange = Readonly<{
@@ -22,6 +35,7 @@ type AriaChange = Readonly<{
 export class NavigationLocalizer {
   private readonly roots = new Map<Element, MutationObserver>();
   private readonly changes = new Map<Text, Change>();
+  private readonly menuStyles = new Map<HTMLElement, MenuStyleChange>();
   private readonly ariaChanges = new Map<Element, AriaChange>();
   private readonly pending = new Set<Element>();
   private discovery?: MutationObserver;
@@ -123,9 +137,48 @@ export class NavigationLocalizer {
 
   private restore(node: Text, change: Change): void {
     this.changes.delete(node);
+    if (change.menuLabel) this.releaseMenuTypography(change.menuLabel);
     // Detached nodes may later be reused. Restore them too, but never
     // overwrite a value the page has replaced in the meantime.
     if (node.data === change.translated) node.data = change.original;
+  }
+
+  private applyMenuTypography(node: Text): HTMLElement | undefined {
+    const parent = node.parentElement;
+    if (!(parent instanceof HTMLElement) || !parent.closest("#site-menu")) return undefined;
+    // Do not change compound containers. Individual text spans can be styled
+    // without inheriting the font into unrelated native content.
+    if ([...parent.children].some((child) => !child.matches('svg, img, [aria-hidden="true"]'))) return undefined;
+    const existing = this.menuStyles.get(parent);
+    if (existing) {
+      existing.count += 1;
+      return parent;
+    }
+    const properties: StylePropertyChange[] = [];
+    for (const [property, value] of MENU_TEXT_STYLE) {
+      const original = parent.style.getPropertyValue(property);
+      const originalPriority = parent.style.getPropertyPriority(property);
+      parent.style.setProperty(property, value, "important");
+      properties.push({
+        property, original, originalPriority,
+        applied: parent.style.getPropertyValue(property),
+        appliedPriority: parent.style.getPropertyPriority(property),
+      });
+    }
+    this.menuStyles.set(parent, { count: 1, properties });
+    return parent;
+  }
+
+  private releaseMenuTypography(element: HTMLElement): void {
+    const entry = this.menuStyles.get(element);
+    if (!entry || --entry.count > 0) return;
+    this.menuStyles.delete(element);
+    for (const change of entry.properties) {
+      if (element.style.getPropertyValue(change.property) !== change.applied ||
+          element.style.getPropertyPriority(change.property) !== change.appliedPriority) continue;
+      if (change.original) element.style.setProperty(change.property, change.original, change.originalPriority);
+      else element.style.removeProperty(change.property);
+    }
   }
 
   private restoreAria(element: Element, change: AriaChange): void {
@@ -141,8 +194,10 @@ export class NavigationLocalizer {
     if (!root.closest(EXCLUDED) && root.hasAttribute("aria-label")) {
       eligibleAria.add(root);
     }
-    for (const control of root.querySelectorAll(CONTROL)) {
-      if (control.closest(EXCLUDED) || control.querySelector(CONTROL)) continue;
+    const controls = root.matches(CONTROL) ? [root, ...root.querySelectorAll(CONTROL)] : [...root.querySelectorAll(CONTROL)];
+    for (const control of controls) {
+      const inMenu = !!control.closest("#site-menu");
+      if (control.closest(EXCLUDED) || (!inMenu && control.querySelector(CONTROL))) continue;
       if (control.hasAttribute("aria-label")) eligibleAria.add(control);
       const walker = this.doc.createTreeWalker(control, NodeFilter.SHOW_TEXT);
       let label: Text | undefined;
@@ -150,13 +205,19 @@ export class NavigationLocalizer {
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const text = node as Text;
         if (!text.data.trim() || text.parentElement?.closest(EXCLUDED)) continue;
+        if (inMenu) {
+          // A static menu card can have a translated title and description.
+          // Assign each exact text node to its nearest eligible control.
+          if (text.parentElement?.closest(CONTROL) === control) eligible.set(text, control);
+          continue;
+        }
         if (label) {
           multiple = true;
           break;
         }
         label = text;
       }
-      if (label && !multiple) eligible.set(label, control);
+      if (!inMenu && label && !multiple) eligible.set(label, control);
     }
 
     // Restore moved, detached, hidden or now-ineligible labels before
@@ -172,14 +233,16 @@ export class NavigationLocalizer {
       }
     }
     for (const [node, control] of eligible) {
+      const inMenu = !!control.closest("#site-menu");
       const existing = this.changes.get(node);
       if (existing?.root === root && existing.control === control &&
-          existing.translated === node.data) continue;
+          existing.menuScope === inMenu && existing.translated === node.data) continue;
       if (existing) this.restore(node, existing);
       const original = node.data;
-      const translated = translateNavigationLabel(original);
+      const translated = inMenu ? translateMenuLabel(original) : translateNavigationLabel(original);
       if (translated === original) continue;
-      this.changes.set(node, { root, control, original, translated });
+      const menuLabel = inMenu ? this.applyMenuTypography(node) : undefined;
+      this.changes.set(node, { root, control, original, translated, menuScope: inMenu, menuLabel });
       node.data = translated;
     }
     for (const el of eligibleAria) {

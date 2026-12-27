@@ -19,6 +19,25 @@
       <div class="pf-chat-list">
         <p>Waiting for host</p>
       </div>
+      <section id="room-settings">
+        <h2>ROOM SETTINGS</h2>
+        <div><span>LIVES</span><button type="button" aria-label="Decrease lives">◀</button><output id="lives-value">3</output><button type="button" aria-label="Increase lives">▶</button></div>
+        <div><span>MIN. TURN</span><output id="turn-value">10S</output></div>
+        <div><span>SEATS</span><output id="seats-value">6</output></div>
+        <div><span>HEART CAP</span><output>5</output></div>
+        <div><span>POINTS / HEART</span><output id="points-value">600</output></div>
+        <div><span>ROOM</span><button id="room-visibility" type="button">PRIVATE</button></div>
+      </section>
+      <button id="wake" type="button">WAKE THE PUFFER ▼</button>
+      <label><input id="auto-join" type="checkbox">AUTO-JOIN</label>
+      <button type="button">INVITE</button>
+      <section class="pf-room"><span class="c">DEMO</span><span class="h">Example host</span></section>
+      <section id="chat-panel">
+        <h2>CHAT</h2>
+        <button id="chat-toggle" type="button" aria-label="Turn chat off" onclick="this.textContent='Turn chat on';this.setAttribute('aria-label','Turn chat on')">Turn chat off</button>
+        <div class="pf-chat-list"><p>Send</p><p>PlayerExample joined</p></div>
+        <input id="chat-draft" placeholder="say something…" value="Sample draft"><button id="chat-send" type="button" aria-label="Send">SEND</button>
+      </section>
       <button type="button">Start Game</button>
     </main>
   </body>

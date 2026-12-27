@@ -15,7 +15,7 @@ export type AmbiguousCandidate = Readonly<{
 }>;
 
 export type TranslationResult =
-  | Readonly<{ kind: "ready"; equivalent: string }>
+  | Readonly<{ kind: "ready"; equivalent: string; candidates?: readonly AmbiguousCandidate[] }>
   | Readonly<{ kind: "ambiguous"; candidates?: readonly AmbiguousCandidate[] }>
   | Readonly<{ kind: "unavailable" }>;
 
@@ -125,7 +125,7 @@ export class GameStateEngine {
     }
     this.pending = undefined;
     if (result.kind === "ready") {
-      this.translation = { kind: "ready", equivalent: result.equivalent };
+      this.translation = { kind: "ready", equivalent: result.equivalent, ...(result.candidates ? { candidates: result.candidates.slice(0,4).map((item) => ({ ...item })) } : {}) };
     } else if (result.kind === "ambiguous") {
       const candidates = result.candidates
         ?.filter((item) => validText(item.equivalent, MAX_DRAFT) && validText(item.label, MAX_DRAFT))
@@ -137,6 +137,15 @@ export class GameStateEngine {
     } else {
       this.translation = { kind: "unavailable" };
     }
+    return true;
+  }
+
+  selectEquivalent(equivalent: string): boolean {
+    const result = this.translation;
+    if (this.phase !== "active" || this.composing ||
+        (result.kind !== "ready" && result.kind !== "ambiguous") ||
+        !result.candidates?.some((candidate) => candidate.equivalent === equivalent)) return false;
+    this.translation = { kind: "ready", equivalent, candidates: result.candidates };
     return true;
   }
 
