@@ -18,6 +18,7 @@ describe("answer workflow", () => {
     expect(settings.hotkeys).toEqual(DEFAULT_HOTKEYS);
     expect(readHotkeys({mode:"Alt+Shift+R"}).mode).toBe("Alt+Shift+R");
     expect(matchesHotkey({key:"t",altKey:true,shiftKey:true,ctrlKey:false,metaKey:false}, DEFAULT_HOTKEYS.mode)).toBe(true);
+    expect(matchesHotkey({key:"е",code:"KeyT",altKey:true,shiftKey:true,ctrlKey:false,metaKey:false}, DEFAULT_HOTKEYS.mode)).toBe(true);
     expect(matchesHotkey({key:"t",altKey:true,shiftKey:true,ctrlKey:true,metaKey:false}, DEFAULT_HOTKEYS.mode)).toBe(false);
   });
   it("requires manual choice for disagreements and does not rank by elapsed time alone", () => {

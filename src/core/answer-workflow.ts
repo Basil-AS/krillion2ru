@@ -22,9 +22,11 @@ export function readHotkeys(raw: unknown): Hotkeys {
   }
   return new Set(Object.values(values)).size === Object.keys(values).length ? values : { ...DEFAULT_HOTKEYS };
 }
-export function matchesHotkey(event: Pick<KeyboardEvent, "key" | "altKey" | "shiftKey" | "ctrlKey" | "metaKey">, binding: string): boolean {
+export function matchesHotkey(event: Pick<KeyboardEvent, "key" | "altKey" | "shiftKey" | "ctrlKey" | "metaKey"> & { code?: string }, binding: string): boolean {
   if (!event.altKey || event.ctrlKey || event.metaKey) return false;
-  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  // Physical letter keys keep the shortcut usable with Cyrillic layouts and macOS Option.
+  const key = event.code && /^Key[A-Z]$/.test(event.code) && /[A-Z]$/.test(binding)
+    ? event.code.slice(3) : event.key.length === 1 ? event.key.toUpperCase() : event.key;
   return `Alt+${event.shiftKey ? "Shift+" : ""}${key}` === binding;
 }
 export function readCompareProviders(value: unknown): OnlineProvider[] {
