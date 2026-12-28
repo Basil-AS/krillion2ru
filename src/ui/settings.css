@@ -581,12 +581,6 @@ body.popup select {
   background-position: right 8px center;
 }
 
-body.popup .popup-selects > label.field,
-body.popup .popup-selects select {
-  min-width: 0;
-  width: 100%;
-}
-
 body.popup .popup-offline-box {
   display: grid;
   gap: 5px;
@@ -632,6 +626,12 @@ input[type="text"]:hover:not(:disabled),
 input[type="password"]:hover:not(:disabled),
 input[type="url"]:hover:not(:disabled) {
   border-color: var(--accent);
+}
+
+body.popup .popup-selects > label.field,
+body.popup .popup-selects select {
+  min-width: 0;
+  width: 100%;
 }
 
 button:hover:not(:disabled) {
