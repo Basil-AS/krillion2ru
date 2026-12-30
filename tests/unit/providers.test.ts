@@ -4,6 +4,7 @@ import { translateQuestion } from "../../src/i18n/questions";
 import { createMemoryBackend, putCachedTranslation } from "../../src/storage/idb";
 import {
   OnlineTranslationBroker,
+  preservesNumericTokens,
   protectLatinPatterns,
   restoreLatinPatterns,
   translateWithDeepL,
@@ -311,5 +312,47 @@ describe("runtime provider recovery", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(await broker.translate({ ...request("другой пример"), compareProvider: "google" }, signal())).toMatchObject({ text: null });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves numeric tokens across English comma and Russian space thousands separators", () => {
+    expect(
+      preservesNumericTokens(
+        "Name a city or town that starts with S (10,000+ residents)",
+        "Назовите город или посёлок на букву «S» (10 000+ жителей)",
+      ),
+    ).toBe(true);
+    expect(
+      preservesNumericTokens(
+        "Population 1,000,000+ and 3.5 km",
+        "Население 1\u00a0000\u00a0000+ и 3,5 км",
+      ),
+    ).toBe(true);
+    expect(
+      preservesNumericTokens(
+        "Name a city (10,000+ residents)",
+        "Назовите город (20 000+ жителей)",
+      ),
+    ).toBe(false);
+  });
+
+  it("allows per-provider fan-out requests when provider is set to auto", async () => {
+    const settings: Settings = { ...DEFAULT_SETTINGS, provider: "auto", providerStrategy: "fallback" };
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("translate.googleapis.com")) {
+        return new Response(JSON.stringify([[["historical comedy", "историческая комедия"]]]));
+      }
+      if (url.includes("mymemory.translated.net")) {
+        return new Response(JSON.stringify({ responseStatus: 200, responseData: { translatedText: "historic comedy" } }));
+      }
+      return new Response("", { status: 404 });
+    });
+    const broker = new OnlineTranslationBroker(async () => settings, fetchImpl as typeof fetch, createMemoryBackend());
+    const [g, m] = await Promise.all([
+      broker.translate({ ...request("историческая комедия"), compareProvider: "google" }, signal()),
+      broker.translate({ ...request("историческая комедия"), compareProvider: "mymemory" }, signal()),
+    ]);
+    expect(g).toMatchObject({ text: "historical comedy", provider: "google" });
+    expect(m).toMatchObject({ text: "historic comedy", provider: "mymemory" });
   });
 });

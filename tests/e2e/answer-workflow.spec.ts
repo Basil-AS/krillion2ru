@@ -49,7 +49,8 @@ test("answer modes, shortcuts, manual comparison and native submission", async (
     await input.press("Alt+Shift+T");
     await expect(panel.locator("[data-kr2-answer-mode]")).toHaveText("Авто");
     await input.fill("пример перевода");
-    await expect(panel.locator("[data-kr2-candidate]")).toHaveCount(2);
+    await expect(panel.locator("[data-kr2-candidate]")).toHaveCount(3);
+    await expect(panel.locator("[data-kr2-candidate]").last()).toContainText("Транслит:");
     await expect(panel.locator("[data-kr2-preview]")).toBeHidden();
     await input.press("Alt+ArrowDown");
     await expect(panel.locator("[data-kr2-preview]")).toBeVisible();

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_HOTKEYS, matchesHotkey, readHotkeys, transliterate } from "../../src/core/answer-workflow";
 import { readSettings } from "../../src/core/settings";
 import { GameStateEngine } from "../../src/core/game-state";
-import { compareCandidates } from "../../src/translation/candidates";
+import { compareCandidates, rankAutoCandidates } from "../../src/translation/candidates";
 
 describe("answer workflow", () => {
   it("transliterates all Russian letters, case, punctuation, mixed Latin and NFC", () => {
@@ -39,5 +39,26 @@ describe("answer workflow", () => {
     state.setDraft("собака");
     expect(state.readyEquivalent()).toBeNull();
     expect(state.finishTranslation(ticket,disagreement)).toBe(false);
+  });
+  it("auto-selects best provider in Auto mode while showing all variants and non-default transliteration chip", () => {
+    const ranked = rankAutoCandidates(
+      [
+        { text: "historic comedy", provider: "MyMemory", elapsedMs: 40 },
+        { text: "historical comedy", provider: "DeepL", elapsedMs: 90 },
+        { text: "historical comedy", provider: "Google", elapsedMs: 60 },
+      ],
+      ["DeepL", "Google", "MyMemory"],
+      "istoricheskaya komediya",
+    );
+    expect(ranked.bestProvider).toBe("DeepL");
+    expect(ranked.result.kind).toBe("ready");
+    if (ranked.result.kind !== "ready") throw new Error("expected ready");
+    expect(ranked.result.equivalent).toBe("historical comedy");
+    expect(ranked.result.candidates?.map((c) => c.equivalent)).toEqual([
+      "historical comedy",
+      "historic comedy",
+      "istoricheskaya komediya",
+    ]);
+    expect(ranked.result.candidates?.[2]?.source).toBe("transliterate");
   });
 });

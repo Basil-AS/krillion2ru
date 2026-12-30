@@ -113,12 +113,14 @@ export class OnlineTranslationClient {
     return { text: res.text, provider: res.provider };
   }
 
-  async compare(text: string, category: string, providers: readonly OnlineProvider[], signal: AbortSignal, questionContext?: string): Promise<MeasuredTranslation[]> {
+  async compare(text: string, category: string, providers: readonly OnlineProvider[], signal: AbortSignal, questionContext?: string, maxProviders = 2): Promise<MeasuredTranslation[]> {
     const gen = this.generation;
-    const deadline = AbortSignal.any([signal, AbortSignal.timeout(800)]);
-    const results = await Promise.all([...new Set(providers)].slice(0, 2).map(async (provider): Promise<MeasuredTranslation | null> => {
+    const cap = Math.max(1, Math.min(5, maxProviders));
+    const budget = cap > 2 ? 1100 : 700;
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(budget + 150)]);
+    const results = await Promise.all([...new Set(providers)].slice(0, cap).map(async (provider): Promise<MeasuredTranslation | null> => {
       const start = performance.now();
-      const result = await callPort("ru", "en", text, category, deadline, provider, questionContext, 700);
+      const result = await callPort("ru", "en", text, category, deadline, provider, questionContext, budget);
       return result.text && result.provider === provider
         ? { text: result.text, provider, elapsedMs: performance.now() - start } : null;
     }));
