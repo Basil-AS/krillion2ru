@@ -39,7 +39,7 @@ export default defineConfig({
     },
     web_accessible_resources: [
       {
-        resources: ["fonts/pixelify-sans-cyrillic.woff2"],
+        resources: ["fonts/kr2-terminal-cyr.woff2"],
         matches: ["https://krillion.io/*"],
       },
     ],

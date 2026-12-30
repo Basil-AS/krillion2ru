@@ -455,7 +455,7 @@ export class DailyLocalizer {
       el.setAttribute("data-kr2-prompt-orig", "");
       el.lang = "en";
       el.style.cssText =
-        "font-family:var(--font-display,'VT323','Kr2PixelCyr',monospace);font-size:clamp(19px,2.4vw,24px);line-height:1.3;opacity:.88;margin-top:8px;text-align:center;font-weight:400;letter-spacing:.02em;pointer-events:none;user-select:text;overflow-wrap:anywhere";
+        "font-family:var(--font-display,'VT323','Kr2TerminalCyr',monospace);font-size:clamp(19px,2.4vw,24px);line-height:1.3;opacity:.88;margin-top:8px;text-align:center;font-weight:400;letter-spacing:.02em;pointer-events:none;user-select:text;overflow-wrap:anywhere";
       this.promptOriginal = el;
     }
     const text = this.change.original.trim();
@@ -751,7 +751,7 @@ export class DailyLocalizer {
     const dockStyle = isDock
       ? "position:fixed;left:50%;transform:translateX(-50%);bottom:120px;z-index:2147483640;background:rgba(7,20,34,0.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#e6f4fb;border:1px solid rgba(114,198,224,0.52);border-radius:4px;padding:6px 10px;width:min(calc(100vw - 20px),540px);box-shadow:0 8px 24px rgba(0,0,0,0.5);"
       : "";
-    panel.style.cssText = `${dockStyle}font-family:var(--font-mono-ui,'VT323','Kr2PixelCyr',monospace);font-size:${isDock ? "16px" : ".92em"};line-height:1.25;letter-spacing:.02em;overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px`;
+    panel.style.cssText = `${dockStyle}font-family:var(--font-mono-ui,'VT323','Kr2TerminalCyr',monospace);font-size:${isDock ? "16px" : ".92em"};line-height:1.25;letter-spacing:.02em;overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px`;
     const originalButton = this.doc.createElement("button");
     const preview = this.doc.createElement("button");
     preview.setAttribute("data-kr2-preview", "");
