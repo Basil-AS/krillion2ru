@@ -3,6 +3,7 @@ import { DailyLocalizer } from "../src/adapters/krillion/daily";
 import { NavigationLocalizer } from "../src/adapters/krillion/navigation";
 import { PartyLocalizer } from "../src/adapters/krillion/party";
 import { ReviewLocalizer } from "../src/adapters/krillion/review";
+import { syncNativeFontTheme } from "../src/adapters/krillion/theme";
 import { readSettings, SETTINGS_KEY } from "../src/core/settings";
 
 export default defineContentScript({
@@ -29,6 +30,7 @@ export default defineContentScript({
     const applyNow = (value: unknown) => {
       if (disposed) return;
       const settings = readSettings(value);
+      syncNativeFontTheme(document, settings.enabled);
       localizer.setEnabled(settings.enabled);
       daily.setWorkflow(settings);
       daily.setDisplayMode(settings.displayMode);
@@ -106,6 +108,7 @@ export default defineContentScript({
       disposed = true;
       if (hydrateTimer !== undefined) clearTimeout(hydrateTimer);
       browser.storage.onChanged.removeListener(onChanged);
+      syncNativeFontTheme(document, false);
       localizer.stop();
       daily.stop();
       party.stop();

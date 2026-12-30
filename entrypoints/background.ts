@@ -1,9 +1,22 @@
 import { runBenchmark } from "../src/translation/benchmark";
 import { browser } from "wxt/browser";
 import { readSettings, SETTINGS_KEY } from "../src/core/settings";
-import { clearTranslationCache, deleteBergamotPair, listInstalledBergamotPairs } from "../src/storage/idb";
+import { recordPersistedDiagnostic } from "../src/diagnostics/redacted";
+import {
+  type BergamotPair,
+  clearTranslationCache,
+  deleteBergamotPair,
+  listInstalledBergamotPairs,
+} from "../src/storage/idb";
 import { BERGAMOT_PORT, BergamotBroker } from "../src/translation/bergamot-broker";
 import { LocalBergamotEngine } from "../src/translation/bergamot-engine";
+import {
+  BergamotDownloadError,
+  type BergamotErrorCode,
+  bergamotDownloadPermissions,
+  describeBergamotError,
+  downloadAndInstallBergamotPair,
+} from "../src/translation/bergamot-registry";
 import { MYMEMORY_PORT, myMemoryPermissions } from "../src/translation/mymemory";
 import {
   ONLINE_TRANSLATE_PORT,
@@ -12,11 +25,173 @@ import {
 } from "../src/translation/providers";
 import { isDailySender, MyMemoryBroker } from "../src/translation/remote-broker";
 
+type BergamotDownloadState = {
+  active: boolean;
+  pairs: BergamotPair[];
+  currentPair: BergamotPair | null;
+  stage: "idle" | "model" | "lex" | "vocab" | "verifying" | "saving" | "done" | "error";
+  loadedBytes: number;
+  totalBytes: number;
+  percent: number;
+  errorCode: BergamotErrorCode | null;
+  errorMessage: string | null;
+};
+
+const IDLE_DOWNLOAD_STATE: BergamotDownloadState = {
+  active: false,
+  pairs: [],
+  currentPair: null,
+  stage: "idle",
+  loadedBytes: 0,
+  totalBytes: 0,
+  percent: 0,
+  errorCode: null,
+  errorMessage: null,
+};
+
 export default defineBackground(() => {
   const consent = myMemoryPermissions(import.meta.env.FIREFOX);
+  const bergamotPerm = bergamotDownloadPermissions();
   const getSettings = async () => {
     const stored = await browser.storage.local.get(SETTINGS_KEY);
     return readSettings(stored[SETTINGS_KEY]);
+  };
+
+  let downloadState: BergamotDownloadState = { ...IDLE_DOWNLOAD_STATE };
+  let downloadAbort: AbortController | null = null;
+
+  const broadcastDownloadState = () => {
+    try {
+      const maybe = browser.runtime.sendMessage({
+        type: "bergamot-download-progress",
+        state: { ...downloadState },
+      });
+      if (maybe && typeof (maybe as Promise<unknown>).catch === "function") {
+        void (maybe as Promise<unknown>).catch(() => {});
+      }
+    } catch {
+      // No open popup/options listeners.
+    }
+  };
+
+  const runBackgroundDownload = async (requestedPairs: BergamotPair[]) => {
+    const installed = new Set((await listInstalledBergamotPairs().catch(() => [])).map((p) => p.pair));
+    const queue = requestedPairs.filter((pair) => !installed.has(pair));
+    if (queue.length === 0) {
+      downloadState = {
+        ...IDLE_DOWNLOAD_STATE,
+        stage: "done",
+        percent: 100,
+      };
+      broadcastDownloadState();
+      return;
+    }
+
+    const controller = new AbortController();
+    downloadAbort = controller;
+    downloadState = {
+      active: true,
+      pairs: [...queue],
+      currentPair: queue[0] ?? null,
+      stage: "model",
+      loadedBytes: 0,
+      totalBytes: 0,
+      percent: 0,
+      errorCode: null,
+      errorMessage: null,
+    };
+    broadcastDownloadState();
+    void recordPersistedDiagnostic(
+      browser.storage.local,
+      "bergamot_download_started",
+      "background",
+      "bergamot-v0.6.0",
+      queue.join("_"),
+    );
+
+    try {
+      for (let i = 0; i < queue.length; i += 1) {
+        const pair = queue[i];
+        if (!pair) continue;
+        await downloadAndInstallBergamotPair(pair, {
+          signal: controller.signal,
+          onProgress: (p) => {
+            const pairWeight = 1 / queue.length;
+            const pairPct = typeof p.percent === "number" ? p.percent : 0;
+            const overallPercent = Math.min(99, Math.round((i + pairPct / 100) * pairWeight * 100));
+            downloadState = {
+              active: true,
+              pairs: [...queue],
+              currentPair: pair,
+              stage: p.stage,
+              loadedBytes: p.loadedBytes ?? 0,
+              totalBytes: p.totalBytes ?? 0,
+              percent: overallPercent,
+              errorCode: null,
+              errorMessage: null,
+            };
+            broadcastDownloadState();
+          },
+        });
+        void recordPersistedDiagnostic(
+          browser.storage.local,
+          "bergamot_download_done",
+          "background",
+          "bergamot-v0.6.0",
+          `installed_${pair}`,
+        );
+      }
+
+      // Enable local Bergamot automatically once models are installed.
+      const current = await getSettings();
+      if (!current.bergamotEnabled) {
+        await browser.storage.local.set({
+          [SETTINGS_KEY]: { ...current, bergamotEnabled: true },
+        }).catch(() => {});
+      }
+
+      downloadState = {
+        active: false,
+        pairs: [...queue],
+        currentPair: null,
+        stage: "done",
+        loadedBytes: downloadState.totalBytes,
+        totalBytes: downloadState.totalBytes,
+        percent: 100,
+        errorCode: null,
+        errorMessage: null,
+      };
+      broadcastDownloadState();
+    } catch (error) {
+      const code: BergamotErrorCode = error instanceof BergamotDownloadError
+        ? error.code
+        : controller.signal.aborted
+          ? "aborted"
+          : "network_error";
+      const httpStatus = error instanceof BergamotDownloadError ? error.httpStatus : undefined;
+      const errorMessage = describeBergamotError(code, httpStatus);
+      downloadState = {
+        active: false,
+        pairs: [...queue],
+        currentPair: downloadState.currentPair,
+        stage: "error",
+        loadedBytes: downloadState.loadedBytes,
+        totalBytes: downloadState.totalBytes,
+        percent: downloadState.percent,
+        errorCode: code,
+        errorMessage,
+      };
+      void recordPersistedDiagnostic(
+        browser.storage.local,
+        "bergamot_download_failed",
+        "background",
+        "bergamot-v0.6.0",
+        httpStatus ? `${code}_${httpStatus}` : code,
+      );
+      broadcastDownloadState();
+    } finally {
+      if (downloadAbort === controller) downloadAbort = null;
+    }
   };
 
   const broker = new MyMemoryBroker(async () => {
@@ -177,8 +352,47 @@ export default defineBackground(() => {
     if (type === "health") {
       return Promise.resolve({ status: "ready", stage: "bootstrap" });
     }
-    if (type === "bergamot-status") {
-      return listInstalledBergamotPairs().then((pairs) => ({ pairs }), () => ({ pairs: [] }));
+    if (type === "bergamot-status" || type === "bergamot-download-status") {
+      return listInstalledBergamotPairs().then(
+        (pairs) => ({ pairs, download: { ...downloadState } }),
+        () => ({ pairs: [], download: { ...downloadState } }),
+      );
+    }
+    if (type === "bergamot-download-start") {
+      const rawPairs = (message as { pairs?: unknown }).pairs;
+      const requested: BergamotPair[] = Array.isArray(rawPairs)
+        ? rawPairs.filter((p): p is BergamotPair => p === "ru-en" || p === "en-ru")
+        : ["ru-en", "en-ru"];
+      const pairs: BergamotPair[] = requested.length > 0 ? [...new Set(requested)] : ["ru-en", "en-ru"];
+      return (async () => {
+        if (downloadState.active) {
+          return { ok: true, started: false, state: { ...downloadState } };
+        }
+        const hasPerm = await browser.permissions.contains(bergamotPerm).catch(() => false);
+        if (!hasPerm) {
+          const errorMessage = describeBergamotError("permission_denied");
+          downloadState = {
+            ...IDLE_DOWNLOAD_STATE,
+            stage: "error",
+            errorCode: "permission_denied",
+            errorMessage,
+          };
+          void recordPersistedDiagnostic(
+            browser.storage.local,
+            "bergamot_permission_denied",
+            "background",
+            "bergamot-v0.6.0",
+            "missing_host_permission",
+          );
+          return { ok: false, started: false, errorCode: "permission_denied", state: { ...downloadState } };
+        }
+        void runBackgroundDownload(pairs);
+        return { ok: true, started: true, state: { ...downloadState } };
+      })();
+    }
+    if (type === "bergamot-download-cancel") {
+      downloadAbort?.abort();
+      return Promise.resolve({ ok: true, state: { ...downloadState } });
     }
     if (type === "bergamot-delete") {
       const pair = (message as { pair?: unknown }).pair;
@@ -211,6 +425,14 @@ export default defineBackground(() => {
           return { ok: false, state: "warn", badge: "Выкл", summary: "Расширение выключено" };
         }
         if (settings.provider === "bergamot") {
+          if (downloadState.active) {
+            return {
+              ok: false,
+              state: "warn",
+              badge: `Загрузка ${downloadState.percent}%`,
+              summary: `Загрузка офлайн-модели ${downloadState.currentPair ?? ""}: ${downloadState.percent}%`,
+            };
+          }
           const pairs = await listInstalledBergamotPairs().catch(() => []);
           const hasRuEn = pairs.some((p) => p.pair === "ru-en");
           const hasEnRu = pairs.some((p) => p.pair === "en-ru");

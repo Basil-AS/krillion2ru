@@ -37,6 +37,12 @@ export default defineConfig({
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
     },
+    web_accessible_resources: [
+      {
+        resources: ["fonts/pixelify-sans-cyrillic.woff2"],
+        matches: ["https://krillion.io/*"],
+      },
+    ],
     ...(browser === "firefox"
       ? {
           browser_specific_settings: {

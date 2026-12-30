@@ -1,6 +1,6 @@
 import { type AmbiguousCandidate, GameStateEngine, type TranslationTicket } from "../../core/game-state";
 import { ANSWER_MODES, ANSWER_MODE_LABELS, DEFAULT_HOTKEYS, matchesHotkey, transliterate, type AnswerMode } from "../../core/answer-workflow";
-import { compareCandidates } from "../../translation/candidates";
+import { appendTransliterationCandidate, compareCandidates, rankAutoCandidates } from "../../translation/candidates";
 import { DEFAULT_SETTINGS, type Settings, type DisplayMode } from "../../core/settings";
 import { resolveLocalAnswer, resolveLocalCandidates } from "../../entities/local";
 import { type Category, translateQuestion } from "../../i18n/questions";
@@ -455,7 +455,7 @@ export class DailyLocalizer {
       el.setAttribute("data-kr2-prompt-orig", "");
       el.lang = "en";
       el.style.cssText =
-        "font-size:14px;line-height:1.35;opacity:.7;margin-top:4px;text-align:center;font-weight:400;letter-spacing:.01em;pointer-events:none;user-select:text;overflow-wrap:anywhere";
+        "font-family:var(--font-display,'VT323','Kr2PixelCyr',monospace);font-size:clamp(19px,2.4vw,24px);line-height:1.3;opacity:.88;margin-top:8px;text-align:center;font-weight:400;letter-spacing:.02em;pointer-events:none;user-select:text;overflow-wrap:anywhere";
       this.promptOriginal = el;
     }
     const text = this.change.original.trim();
@@ -587,24 +587,25 @@ export class DailyLocalizer {
     const bottomPx = rect.height > 0 ? Math.max(12, Math.round(vh - rect.top + 10)) : 120;
     this.panel.style.bottom = `${bottomPx}px`;
 
-    // The form can span the whole viewport while the native controls are centered.
-    // Measure the visible row, not the outer form or a potentially full-width inner wrapper.
+    // Measure the visible input + submit controls and any compact adjacent native widget (e.g. timer).
     const controlRects = [surface.input, surface.submit]
       .filter((element): element is HTMLInputElement | HTMLButtonElement => element !== null)
       .map((element) => element.getBoundingClientRect())
       .filter((bounds) => bounds.width > 0 && bounds.height > 0);
     const rowRects = [...controlRects];
-    const inner = surface.dock.querySelector<HTMLElement>(".ds-dock-inner");
-    if (controlRects.length > 0 && inner && surface.input && surface.submit &&
+    const inner = surface.dock.querySelector<HTMLElement>(".ds-dock-inner") ?? surface.dock;
+    if (controlRects.length > 0 && surface.input && surface.submit &&
         inner.contains(surface.input) && inner.contains(surface.submit)) {
       const rowTop = Math.min(...controlRects.map((bounds) => bounds.top));
       const rowBottom = Math.max(...controlRects.map((bounds) => bounds.bottom));
-      const innerWidth = inner.getBoundingClientRect().width;
+      const inputLeft = surface.input.getBoundingClientRect().left;
       for (const child of inner.children) {
         if (!(child instanceof HTMLElement) || !visible(child)) continue;
+        if (child.contains(surface.input) || child.contains(surface.submit)) continue;
         const bounds = child.getBoundingClientRect();
-        // Include adjacent native controls (e.g. the timer), not full-width progress rows.
-        if (bounds.width > 0 && bounds.height > 0 && bounds.width < innerWidth - 1 &&
+        // Include only compact adjacent controls (e.g. circular timer), never full-width wrappers.
+        if (bounds.width > 0 && bounds.width <= 120 && bounds.height > 0 &&
+            bounds.right <= inputLeft + 24 &&
             bounds.top < rowBottom && bounds.bottom > rowTop) {
           rowRects.push(bounds);
         }
@@ -732,7 +733,8 @@ export class DailyLocalizer {
       if (transliterate(draft).trim() !== ready) return;
     } else if (!this.machinePreview) {
       const local = resolveLocalAnswer(draft, this.category);
-      if (local.kind !== "ready" || local.equivalent !== ready) return;
+      const isSelectedTranslit = ready === transliterate(draft).trim();
+      if (!isSelectedTranslit && (local.kind !== "ready" || local.equivalent !== ready)) return;
     } else if (!this.onlineEnabled && !this.bergamotEnabled && this.native.status !== "ready") {
       return;
     }
@@ -747,9 +749,9 @@ export class DailyLocalizer {
     panel.setAttribute(OWN, "");
     const isDock = Boolean(surface.dock);
     const dockStyle = isDock
-      ? "position:fixed;left:50%;transform:translateX(-50%);bottom:120px;z-index:2147483640;background:rgba(6,22,38,0.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#f1f5f9;border:1px solid rgba(56,189,248,0.38);border-radius:12px;padding:6px 10px;width:min(calc(100vw - 20px),540px);box-shadow:0 8px 24px rgba(0,0,0,0.45);"
+      ? "position:fixed;left:50%;transform:translateX(-50%);bottom:120px;z-index:2147483640;background:rgba(7,20,34,0.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#e6f4fb;border:1px solid rgba(114,198,224,0.52);border-radius:4px;padding:6px 10px;width:min(calc(100vw - 20px),540px);box-shadow:0 8px 24px rgba(0,0,0,0.5);"
       : "";
-    panel.style.cssText = `${dockStyle}font:inherit;font-size:.82em;line-height:1.35;overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:.4em .55em`;
+    panel.style.cssText = `${dockStyle}font-family:var(--font-mono-ui,'VT323','Kr2PixelCyr',monospace);font-size:${isDock ? "16px" : ".92em"};line-height:1.25;letter-spacing:.02em;overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px`;
     const originalButton = this.doc.createElement("button");
     const preview = this.doc.createElement("button");
     preview.setAttribute("data-kr2-preview", "");
@@ -761,8 +763,8 @@ export class DailyLocalizer {
     for (const button of [originalButton, preview, modeButton, nativeButton, questionButton]) {
       button.type = "button";
       button.style.cssText = isDock
-        ? "font:inherit;color:#e2e8f0;background:rgba(15,31,51,0.8);border:1px solid rgba(148,163,184,0.42);border-radius:8px;padding:.28em .6em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease"
-        : "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:.25em .55em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer";
+        ? "font:inherit;color:#e6f4fb;background:rgba(13,34,56,0.88);border:1px solid rgba(114,198,224,0.42);border-radius:3px;padding:3px 9px;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease"
+        : "font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:.22em .55em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer";
       if (coarse) {
         button.style.minHeight = "44px";
         button.style.minWidth = "44px";
@@ -770,16 +772,16 @@ export class DailyLocalizer {
       show(button, false);
     }
     if (isDock) {
-      modeButton.style.borderRadius = "999px";
+      modeButton.style.borderRadius = "3px";
       modeButton.style.background = "rgba(56,189,248,0.14)";
-      modeButton.style.borderColor = "rgba(56,189,248,0.48)";
+      modeButton.style.borderColor = "rgba(114,198,224,0.58)";
       modeButton.style.color = "#bae6fd";
       modeButton.style.fontWeight = "600";
       preview.style.background = "linear-gradient(135deg,#0284c7,#0e7490)";
-      preview.style.borderColor = "rgba(125,211,252,0.6)";
+      preview.style.borderColor = "rgba(125,211,252,0.75)";
       preview.style.color = "#ffffff";
       preview.style.fontWeight = "600";
-      preview.style.padding = ".3em .72em";
+      preview.style.padding = "3px 10px";
     }
     originalButton.textContent = "Оригинал";
     originalButton.setAttribute("aria-expanded", "false");
@@ -890,8 +892,12 @@ export class DailyLocalizer {
           this.state.finishTranslation(ticket, equivalent ? { kind: "ready", equivalent } : { kind: "unavailable" });
         } else {
         const local = resolveLocalAnswer(ticket.draft, this.category);
+        const translitText = transliterate(ticket.draft).trim();
         if (local.kind === "ambiguous") {
-          const candidates = resolveLocalCandidates(ticket.draft, this.category);
+          const candidates = appendTransliterationCandidate(
+            resolveLocalCandidates(ticket.draft, this.category),
+            translitText,
+          );
           this.state.finishTranslation(ticket, { kind: "ambiguous", candidates });
         } else if (
           local.kind !== "unavailable" ||
@@ -900,9 +906,24 @@ export class DailyLocalizer {
             !this.canOnlineAnswer(ticket.draft) &&
             !this.canRemote(ticket.draft))
         ) {
-          this.state.finishTranslation(ticket, local);
+          if (local.kind === "ready") {
+            const localCandidates = appendTransliterationCandidate(
+              [{ equivalent: local.equivalent, label: `Словарь: ${local.equivalent}`, source: "local" }],
+              translitText,
+            );
+            this.state.finishTranslation(
+              ticket,
+              localCandidates.length > 1 ? { ...local, candidates: localCandidates } : local,
+            );
+          } else {
+            this.state.finishTranslation(ticket, local);
+          }
         } else {
           this.machinePreview = true;
+          const isAutoMulti =
+            this.workflow.provider === "auto" &&
+            this.workflow.providerStrategy !== "compare" &&
+            this.canOnlineAnswer(ticket.draft);
           const nativeCached = this.native.cached(ticket.draft, this.source);
           const bergamotCached = this.bergamotEnabled
             ? this.bergamot.cached("ru-en", ticket.draft, this.category)
@@ -911,7 +932,7 @@ export class DailyLocalizer {
             ? this.online.cached("ru", "en", ticket.draft, this.category)
             : null;
           const remoteCached = this.canRemote(ticket.draft) ? this.remote.cached(ticket.draft, this.source) : null;
-          if (this.workflow.providerStrategy !== "compare" && (nativeCached !== null || bergamotCached !== null || onlineCached !== null || remoteCached !== null)) {
+          if (!isAutoMulti && this.workflow.providerStrategy !== "compare" && (nativeCached !== null || bergamotCached !== null || onlineCached !== null || remoteCached !== null)) {
             this.machineProvider = nativeCached !== null
               ? "browser-native"
               : bergamotCached !== null
@@ -919,9 +940,15 @@ export class DailyLocalizer {
                 : onlineCached !== null
                   ? (onlineCached.provider || ONLINE_MULTI_ID)
                   : MYMEMORY_ID;
+            const eq = nativeCached ?? bergamotCached ?? onlineCached?.text ?? remoteCached ?? "";
+            const singleCandidates = appendTransliterationCandidate(
+              [{ equivalent: eq, label: `${providerDisplayName(this.machineProvider)}: ${eq}`, source: this.machineProvider }],
+              translitText,
+            );
             this.state.finishTranslation(ticket, {
               kind: "ready",
-              equivalent: nativeCached ?? bergamotCached ?? onlineCached?.text ?? remoteCached ?? "",
+              equivalent: eq,
+              ...(singleCandidates.length > 1 ? { candidates: singleCandidates } : {}),
             });
           } else {
             this.scheduleMachine(ticket, this.source);
@@ -943,13 +970,17 @@ export class DailyLocalizer {
     const timer = setTimeout(() => {
       ticket.signal.removeEventListener("abort", cancel);
       if (ticket.signal.aborted) return;
+      const translitText = transliterate(ticket.draft).trim();
       if (this.workflow.providerStrategy === "compare") {
         const localStart = performance.now();
         const local = this.failover.translate({ text: ticket.draft, question }, ticket.signal, new Set<string>()).then((result) =>
           result ? [{ text: result.text, provider: result.provider, elapsedMs: performance.now() - localStart }] : []);
         const online = this.canOnlineAnswer(ticket.draft) ? this.online.compare(ticket.draft, this.category, this.workflow.compareProviders, ticket.signal, this.questionContext()) : Promise.resolve([]);
         void Promise.all([local, online]).then(([localResults, onlineResults]) => {
-          const result = compareCandidates([...localResults, ...onlineResults].map((item) => ({ ...item, provider: providerDisplayName(item.provider) })), this.workflow.selectionPolicy);
+          const base = compareCandidates([...localResults, ...onlineResults].map((item) => ({ ...item, provider: providerDisplayName(item.provider) })), this.workflow.selectionPolicy);
+          const result = (base.kind === "ready" || base.kind === "ambiguous") && base.candidates
+            ? { ...base, candidates: appendTransliterationCandidate(base.candidates, translitText) }
+            : base;
           if (this.state.finishTranslation(ticket, result)) {
             this.machineProvider = "";
             this.resolveDraft();
@@ -957,16 +988,54 @@ export class DailyLocalizer {
         }, () => { if (this.state.finishTranslation(ticket, { kind: "unavailable" })) this.resolveDraft(); });
         return;
       }
+      if (this.workflow.provider === "auto" && this.canOnlineAnswer(ticket.draft)) {
+        const onlineOrder = resolveOnlineProviderOrder(this.workflow);
+        const localStart = performance.now();
+        const local = this.failover.translate({ text: ticket.draft, question }, ticket.signal, new Set<string>()).then((result) =>
+          result ? [{ text: result.text, provider: result.provider, elapsedMs: performance.now() - localStart }] : []);
+        const online = this.online.compare(ticket.draft, this.category, onlineOrder, ticket.signal, this.questionContext(), onlineOrder.length);
+        const preferredLabels = [
+          ...onlineOrder.map((id) => providerDisplayName(id)),
+          providerDisplayName(BERGAMOT_ID),
+          providerDisplayName("browser-native"),
+        ];
+        void Promise.all([local, online]).then(([localResults, onlineResults]) => {
+          const measured = [...onlineResults, ...localResults].map((item) => ({
+            ...item,
+            provider: providerDisplayName(item.provider),
+          }));
+          const ranked = rankAutoCandidates(measured, preferredLabels, translitText);
+          if (this.state.finishTranslation(ticket, ranked.result)) {
+            this.machineProvider = ranked.bestProvider;
+            this.resolveDraft();
+          }
+        }, () => {
+          if (this.state.finishTranslation(ticket, { kind: "unavailable" })) this.resolveDraft();
+        });
+        return;
+      }
       const allowedRemote = new Set<string>();
       if (this.canOnlineAnswer(ticket.draft)) allowedRemote.add(ONLINE_MULTI_ID);
       // The online broker already includes MyMemory; do not retry the same service twice.
       if (!allowedRemote.has(ONLINE_MULTI_ID) && this.canRemote(ticket.draft)) allowedRemote.add(MYMEMORY_ID);
       void this.failover.translate({ text: ticket.draft, question }, ticket.signal, allowedRemote, allowedRemote.has(ONLINE_MULTI_ID) ? 1800 : 800).then((result) => {
-        if (this.state.finishTranslation(ticket, result === null
-          ? { kind: "unavailable" } : { kind: "ready", equivalent: result.text })) {
-          this.machineProvider = result?.provider === ONLINE_MULTI_ID
-            ? (this.lastOnlineProvider || ONLINE_MULTI_ID)
-            : (result?.provider ?? "");
+        if (result === null) {
+          if (this.state.finishTranslation(ticket, { kind: "unavailable" })) this.resolveDraft();
+          return;
+        }
+        const provider = result.provider === ONLINE_MULTI_ID
+          ? (this.lastOnlineProvider || ONLINE_MULTI_ID)
+          : result.provider;
+        const singleCandidates = appendTransliterationCandidate(
+          [{ equivalent: result.text, label: `${providerDisplayName(provider)}: ${result.text}`, source: provider }],
+          translitText,
+        );
+        if (this.state.finishTranslation(ticket, {
+          kind: "ready",
+          equivalent: result.text,
+          ...(singleCandidates.length > 1 ? { candidates: singleCandidates } : {}),
+        })) {
+          this.machineProvider = provider;
           this.resolveDraft();
         }
       }, () => {
@@ -984,10 +1053,13 @@ export class DailyLocalizer {
   ): void {
     if (!this.preview || !this.status || !this.panel) return;
     show(this.preview, equivalent !== null);
-    const machineLabel = this.machineProvider
-      ? `${providerDisplayName(this.machineProvider)}: `
-      : "Машинный перевод: ";
-    const label = equivalent === null ? "" : `${this.answerMode === "transliterate" ? "Транслит: " : this.machinePreview ? machineLabel : "Использовать: "}${equivalent}`;
+    const selectedCandidate = equivalent !== null ? candidates.find((c) => c.equivalent === equivalent) : undefined;
+    const isTranslitSelected = this.answerMode === "transliterate" || selectedCandidate?.source === "transliterate";
+    const providerLabel = this.machineProvider
+      ? (this.machineProvider === "transliterate" ? "Транслит" : providerDisplayName(this.machineProvider) !== "Перевод" ? providerDisplayName(this.machineProvider) : this.machineProvider)
+      : "Машинный перевод";
+    const machineLabel = `${providerLabel}: `;
+    const label = equivalent === null ? "" : `${isTranslitSelected ? "Транслит: " : this.machinePreview ? machineLabel : "Использовать: "}${equivalent}`;
     if (this.modeButton) {
       const title = ANSWER_MODE_LABELS[this.answerMode];
       if (this.modeButton.textContent !== title) this.modeButton.textContent = title;
@@ -997,7 +1069,7 @@ export class DailyLocalizer {
     if (this.preview.textContent !== label) this.preview.textContent = label;
     const onlineOrder = resolveOnlineProviderOrder(this.workflow);
     const primary = onlineOrder[0];
-    const reserve = this.machinePreview && this.workflow.providerStrategy !== "compare" && primary &&
+    const reserve = this.machinePreview && this.workflow.providerStrategy !== "compare" && this.workflow.provider !== "auto" && primary &&
       this.machineProvider && this.machineProvider !== primary &&
       onlineOrder.some((id) => id === this.machineProvider);
     this.preview.title = reserve ? `Резервный переводчик: ${providerDisplayName(primary)} → ${providerDisplayName(this.machineProvider)}` : "";
@@ -1005,19 +1077,28 @@ export class DailyLocalizer {
     show(this.status, !!status);
     if (this.status.textContent !== status) this.status.textContent = status;
     if (this.candidatesBox) {
-      const key = JSON.stringify([candidates.map((c) => [c.equivalent, c.label]), equivalent]);
+      const nonTranslitCount = candidates.filter((c) => c.source !== "transliterate").length;
+      const visibleCandidates =
+        equivalent !== null &&
+        this.workflow.providerStrategy !== "compare" &&
+        nonTranslitCount <= 1
+          ? candidates.filter((c) => c.equivalent !== equivalent)
+          : candidates;
+      const key = JSON.stringify([visibleCandidates.map((c) => [c.equivalent, c.label]), equivalent]);
       if (this.candidatesBox.dataset.kr2Key !== key) {
         this.candidatesBox.dataset.kr2Key = key;
         this.candidatesBox.replaceChildren();
         const coarse = this.doc.defaultView?.matchMedia("(any-pointer: coarse)").matches ?? false;
-        for (const candidate of candidates) {
+        for (const candidate of visibleCandidates) {
           const btn = this.doc.createElement("button");
           btn.type = "button";
-          btn.textContent = this.machinePreview ? candidate.label : `Выбрать: ${candidate.label}`;
+          btn.textContent = this.machinePreview || candidate.source === "transliterate" || candidate.source === "local"
+            ? candidate.label
+            : `Выбрать: ${candidate.label}`;
           btn.setAttribute("data-kr2-candidate", "");
           btn.setAttribute("aria-pressed", String(equivalent === candidate.equivalent));
-          btn.style.cssText = "font:inherit;color:inherit;background:rgba(15,31,51,0.55);border:1px solid rgba(148,163,184,0.45);border-radius:999px;padding:.26em .68em;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer;font-weight:500";
-          if (equivalent === candidate.equivalent) { btn.style.background = "rgba(56,189,248,.24)"; btn.style.borderColor = "#67e8f9"; btn.style.fontWeight = "600"; }
+          btn.style.cssText = "font:inherit;color:inherit;background:rgba(13,34,56,0.72);border:1px solid rgba(114,198,224,0.42);border-radius:3px;padding:2px 8px;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;cursor:pointer;font-weight:500";
+          if (equivalent === candidate.equivalent) { btn.style.background = "rgba(56,189,248,.26)"; btn.style.borderColor = "#7dd3fc"; btn.style.fontWeight = "600"; }
           if (coarse) {
             btn.style.minHeight = "44px";
             btn.style.minWidth = "44px";
@@ -1032,15 +1113,18 @@ export class DailyLocalizer {
                 snapshot.generation !== this.state.snapshot().generation ||
                 current.input.value !== snapshot.draft ||
                 current.input.disabled || current.input.readOnly) return;
-            if (this.machinePreview) {
-              if (this.state.selectEquivalent(candidate.equivalent)) this.resolveDraft();
+            if (this.machinePreview || candidate.source === "transliterate" || candidate.source === "local") {
+              if (this.state.selectEquivalent(candidate.equivalent)) {
+                if (candidate.source) this.machineProvider = candidate.source;
+                this.resolveDraft();
+              }
               current.input.focus({ preventScroll: true });
             } else this.insertIntoInput(current, candidate.equivalent);
           });
           this.candidatesBox.append(btn);
         }
       }
-      show(this.candidatesBox, candidates.length > 0 && !this.collapsedCandidates);
+      show(this.candidatesBox, visibleCandidates.length > 0 && !this.collapsedCandidates);
     }
     const nativeStatus = this.native.status;
     const showSetup = !this.onlineEnabled && nativeStatus !== "unsupported" && nativeStatus !== "ready";
