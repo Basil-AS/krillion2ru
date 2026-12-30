@@ -84,15 +84,28 @@ describe("Bergamot model registry and vendored engine lockfile", () => {
       return new Response(null, { status: 404 });
     }) as typeof fetch;
 
+    const stages: Array<{ stage: string; percent?: number }> = [];
     const installed = await downloadAndInstallBergamotPair("ru-en", {
       fetchImpl,
       backend,
       specOverride: spec,
+      onProgress: (p) => stages.push({ stage: p.stage, percent: p.percent }),
     });
     expect(installed.totalBytes).toBe(modelRaw.length + lexRaw.length + vocabRaw.length);
     expect(await getBergamotPairFiles("ru-en", { backend })).not.toBeNull();
+    expect(stages.some((s) => s.stage === "model")).toBe(true);
+    expect(stages.at(-1)).toMatchObject({ stage: "done", percent: 100 });
 
-    // Tampered local import must be rejected
+    // HTTP failure produces structured http_error
+    await expect(
+      downloadAndInstallBergamotPair("ru-en", {
+        fetchImpl: (async () => new Response(null, { status: 403 })) as typeof fetch,
+        backend,
+        specOverride: spec,
+      }),
+    ).rejects.toMatchObject({ code: "http_error", httpStatus: 403 });
+
+    // Tampered local import must be rejected with sha256_mismatch
     await expect(
       importLocalBergamotPair(
         {
@@ -103,6 +116,6 @@ describe("Bergamot model registry and vendored engine lockfile", () => {
         },
         { backend, specOverride: spec },
       ),
-    ).rejects.toThrow(/SHA-256 mismatch/);
+    ).rejects.toMatchObject({ code: "sha256_mismatch" });
   });
 });

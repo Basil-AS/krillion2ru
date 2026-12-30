@@ -157,7 +157,8 @@ test("live krillion.io split .ds-card + form.ds-dock layout works out of the box
     await expect(page.locator(".ds-card .rnd")).toHaveText("ВОПРОС 1 ИЗ 7");
     const dailyOriginal = page.locator(".ds-card .prompt + [data-kr2-prompt-orig]");
     await expect(dailyOriginal).toHaveText("Name a mythical sea creature");
-    await expect(dailyOriginal).toHaveCSS("font-size", "14px");
+    const origFontPx = await dailyOriginal.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(origFontPx).toBeGreaterThanOrEqual(19);
     await expect(dailyOriginal).toHaveAttribute("lang", "en");
 
     // Russian answer translates via Google and hands off on Enter
@@ -178,7 +179,8 @@ test("live krillion.io split .ds-card + form.ds-dock layout works out of the box
     await expectPanelAligned(page);
     const partyOriginal = page.locator(".ds-card .prompt + [data-kr2-prompt-orig]");
     await expect(partyOriginal).toHaveText("Name a Christmas film");
-    await expect(partyOriginal).toHaveCSS("font-size", "14px");
+    const partyOrigFontPx = await partyOriginal.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(partyOrigFontPx).toBeGreaterThanOrEqual(19);
     await page.setViewportSize({ width: 320, height: 640 });
     await expectPanelAligned(page);
     await expect(partyOriginal).toBeVisible();

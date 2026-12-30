@@ -8,11 +8,15 @@ import {
   type Settings,
   type TranslationProviderId,
 } from "../core/settings";
-import { diagnostics } from "../diagnostics/redacted";
+import {
+  exportPersistedDiagnosticsJson,
+  recordPersistedDiagnostic,
+} from "../diagnostics/redacted";
 import type { BergamotPair, BergamotPairSummary } from "../storage/idb";
 import {
+  type BergamotErrorCode,
   bergamotDownloadPermissions,
-  downloadAndInstallBergamotPair,
+  describeBergamotError,
   importLocalBergamotPair,
 } from "../translation/bergamot-registry";
 import { myMemoryPermissions } from "../translation/mymemory";
@@ -491,16 +495,106 @@ export async function mountSettings(): Promise<void> {
   });
 
   // Bergamot model status, opt-in download, local import, and deletion
+  type DownloadStatePayload = {
+    active: boolean;
+    pairs: BergamotPair[];
+    currentPair: BergamotPair | null;
+    stage: "idle" | "model" | "lex" | "vocab" | "verifying" | "saving" | "done" | "error";
+    loadedBytes: number;
+    totalBytes: number;
+    percent: number;
+    errorCode: BergamotErrorCode | null;
+    errorMessage: string | null;
+  };
+
+  const STAGE_LABELS: Record<string, string> = {
+    model: "модель",
+    lex: "лексикон",
+    vocab: "словарь",
+    verifying: "проверка SHA-256",
+    saving: "сохранение",
+  };
+
+  const formatMb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
+
+  const formatDownloadSummary = (dl: DownloadStatePayload): string => {
+    const pairLabel = dl.currentPair === "en-ru" ? "EN→RU" : dl.currentPair === "ru-en" ? "RU→EN" : "RU↔EN";
+    const stageLabel = STAGE_LABELS[dl.stage] ?? dl.stage;
+    const sizeInfo = dl.totalBytes > 0 ? ` (${formatMb(dl.loadedBytes)} / ${formatMb(dl.totalBytes)})` : "";
+    return `Загрузка ${pairLabel} (${stageLabel}): ${dl.percent}%${sizeInfo}`;
+  };
+
+  const dlAllBtn = document.querySelector<HTMLButtonElement>("#bergamot-download-all");
+  const dlCancelBtn = document.querySelector<HTMLButtonElement>("#bergamot-cancel");
+  const progressWrap = document.querySelector<HTMLElement>("#bergamot-progress-wrap");
+  const progressBar = document.querySelector<HTMLProgressElement>("#bergamot-progress");
+  const progressText = document.querySelector<HTMLElement>("#bergamot-progress-text");
+  const popupBergamotBox = document.querySelector<HTMLElement>("#popup-bergamot-box");
+  const popupBergamotStatus = document.querySelector<HTMLElement>("#popup-bergamot-status");
+  const popupBergamotProgress = document.querySelector<HTMLProgressElement>("#popup-bergamot-progress");
+  const popupBergamotDownload = document.querySelector<HTMLButtonElement>("#popup-bergamot-download");
+  const popupBergamotCancel = document.querySelector<HTMLButtonElement>("#popup-bergamot-cancel");
+
+  let lastDownloadState: DownloadStatePayload | null = null;
+
+  const applyDownloadUi = (dl: DownloadStatePayload | undefined, pairs: BergamotPairSummary[] = []) => {
+    if (dl) lastDownloadState = dl;
+    const active = Boolean(dl?.active);
+    const installed = new Set(pairs.map((p) => p.pair));
+    const hasBoth = installed.has("ru-en") && installed.has("en-ru");
+
+    if (dlAllBtn) {
+      dlAllBtn.disabled = active;
+      dlAllBtn.hidden = !active && hasBoth;
+    }
+    if (dlCancelBtn) dlCancelBtn.hidden = !active;
+    for (const pair of ["ru-en", "en-ru"] as const) {
+      const btn = document.querySelector<HTMLButtonElement>(`#bergamot-download-${pair}`);
+      if (btn) btn.disabled = active;
+    }
+    if (progressWrap && progressBar && progressText) {
+      if (active && dl) {
+        progressWrap.hidden = false;
+        progressBar.value = dl.percent;
+        progressText.textContent = formatDownloadSummary(dl);
+      } else if (dl?.stage === "error" && dl.errorMessage) {
+        progressWrap.hidden = false;
+        progressBar.value = dl.percent;
+        progressText.textContent = dl.errorMessage;
+      } else {
+        progressWrap.hidden = true;
+      }
+    }
+    if (popupBergamotProgress) {
+      popupBergamotProgress.hidden = !active;
+      if (active && dl) popupBergamotProgress.value = dl.percent;
+    }
+    if (popupBergamotCancel) popupBergamotCancel.hidden = !active;
+    if (popupBergamotDownload) {
+      popupBergamotDownload.disabled = active;
+      if (active) popupBergamotDownload.hidden = false;
+    }
+    if (popupBergamotStatus && dl) {
+      if (active) {
+        popupBergamotStatus.textContent = formatDownloadSummary(dl);
+      } else if (dl.stage === "error" && dl.errorMessage) {
+        popupBergamotStatus.textContent = dl.errorMessage;
+      }
+    }
+  };
+
   const refreshBergamotStatus = async () => {
     const ruEnLabel = document.querySelector<HTMLElement>("#bergamot-status-ru-en");
     const enRuLabel = document.querySelector<HTMLElement>("#bergamot-status-en-ru");
     if (!ruEnLabel && !enRuLabel) return;
     try {
-      const response = (await browser.runtime.sendMessage({ type: "bergamot-status" })) as {
+      const response = (await browser.runtime.sendMessage({ type: "bergamot-download-status" })) as {
         pairs?: BergamotPairSummary[];
+        download?: DownloadStatePayload;
       };
+      const pairs = response?.pairs ?? [];
       const map = new Map<BergamotPair, BergamotPairSummary>();
-      for (const item of response?.pairs ?? []) map.set(item.pair, item);
+      for (const item of pairs) map.set(item.pair, item);
       for (const pair of ["ru-en", "en-ru"] as const) {
         const label = document.querySelector<HTMLElement>(`#bergamot-status-${pair}`);
         const delBtn = document.querySelector<HTMLButtonElement>(`#bergamot-delete-${pair}`);
@@ -508,11 +602,12 @@ export async function mountSettings(): Promise<void> {
         const title = pair === "ru-en" ? "RU → EN" : "EN → RU";
         if (label) {
           label.textContent = info
-            ? `${title}: установлена (${(info.totalBytes / (1024 * 1024)).toFixed(1)} МБ)`
+            ? `${title}: установлена (${formatMb(info.totalBytes)})`
             : `${title}: не установлена`;
         }
         if (delBtn) delBtn.hidden = !info;
       }
+      applyDownloadUi(response?.download, pairs);
     } catch {
       if (ruEnLabel) ruEnLabel.textContent = "RU → EN: статус недоступен";
       if (enRuLabel) enRuLabel.textContent = "EN → RU: статус недоступен";
@@ -520,36 +615,57 @@ export async function mountSettings(): Promise<void> {
   };
   void refreshBergamotStatus();
 
+  const startOptionsDownload = (pairs: BergamotPair[]) => {
+    const perm = bergamotDownloadPermissions();
+    void browser.permissions.request(perm).then(async (granted) => {
+      if (!granted) {
+        const msg = describeBergamotError("permission_denied");
+        status.textContent = msg;
+        void recordPersistedDiagnostic(
+          browser.storage.local,
+          "bergamot_permission_denied",
+          "options",
+          "bergamot-v0.6.0",
+          "user_declined",
+        );
+        return;
+      }
+      const res = (await browser.runtime.sendMessage({
+        type: "bergamot-download-start",
+        pairs,
+      })) as { ok?: boolean; state?: DownloadStatePayload; errorCode?: BergamotErrorCode } | undefined;
+      if (res?.state) applyDownloadUi(res.state);
+      if (res?.ok) {
+        status.textContent = "Фоновая загрузка офлайн-моделей запущена…";
+      } else {
+        status.textContent = res?.state?.errorMessage ?? describeBergamotError(res?.errorCode ?? "network_error");
+      }
+    }, () => {
+      status.textContent = "Не удалось запросить разрешение на загрузку моделей";
+    });
+  };
+
+  dlAllBtn?.addEventListener("click", () => startOptionsDownload(["ru-en", "en-ru"]));
+  dlCancelBtn?.addEventListener("click", () => {
+    void browser.runtime.sendMessage({ type: "bergamot-download-cancel" }).catch(() => {});
+  });
+  popupBergamotCancel?.addEventListener("click", () => {
+    void browser.runtime.sendMessage({ type: "bergamot-download-cancel" }).catch(() => {});
+  });
+
+  if (typeof location !== "undefined" && location.hash === "#bergamot-download") {
+    const section = document.querySelector<HTMLElement>("#bergamot-section");
+    if (section) {
+      section.scrollIntoView({ behavior: "smooth", block: "center" });
+      section.style.outline = "2px solid #0e7490";
+      status.textContent = "Нажмите «Скачать обе модели (RU↔EN)» для подтверждения доступа к models Mozilla";
+    }
+  }
+
   for (const pair of ["ru-en", "en-ru"] as const) {
     const dlBtn = document.querySelector<HTMLButtonElement>(`#bergamot-download-${pair}`);
     const delBtn = document.querySelector<HTMLButtonElement>(`#bergamot-delete-${pair}`);
-    dlBtn?.addEventListener("click", () => {
-      const perm = bergamotDownloadPermissions();
-      void browser.permissions.request(perm).then(async (granted) => {
-        if (!granted) {
-          status.textContent = "Доступ к хосту моделей Mozilla не предоставлен";
-          return;
-        }
-        dlBtn.disabled = true;
-        try {
-          await downloadAndInstallBergamotPair(pair, {
-            onProgress: (p) => {
-              status.textContent = `Загрузка модели ${pair}: ${p.stage}…`;
-            },
-          });
-          diagnostics.record("adapter_attached", "options", "bergamot-v0.6.0", `installed_${pair}`);
-          status.textContent = `Модель ${pair} проверена по SHA-256 и установлена локально`;
-          await refreshBergamotStatus();
-        } catch {
-          diagnostics.record("provider_unavailable", "options", "bergamot-v0.6.0", `failed_${pair}`);
-          status.textContent = `Не удалось загрузить или проверить модель ${pair}`;
-        } finally {
-          dlBtn.disabled = false;
-        }
-      }, () => {
-        status.textContent = "Не удалось запросить разрешение на загрузку моделей";
-      });
-    });
+    dlBtn?.addEventListener("click", () => startOptionsDownload([pair]));
     delBtn?.addEventListener("click", () => {
       void browser.runtime.sendMessage({ type: "bergamot-delete", pair }).then(async () => {
         status.textContent = `Модель ${pair} удалена`;
@@ -582,9 +698,23 @@ export async function mountSettings(): Promise<void> {
         vocabFile.arrayBuffer(),
       ]);
       await importLocalBergamotPair({ pair, model, lex, vocab });
+      void recordPersistedDiagnostic(
+        browser.storage.local,
+        "bergamot_download_done",
+        "options",
+        "bergamot-v0.6.0",
+        `imported_${pair}`,
+      );
       status.textContent = `Локальная модель ${pair} проверена по SHA-256 и сохранена`;
       await refreshBergamotStatus();
     } catch {
+      void recordPersistedDiagnostic(
+        browser.storage.local,
+        "bergamot_download_failed",
+        "options",
+        "bergamot-v0.6.0",
+        `import_failed_${pair}`,
+      );
       status.textContent = "Ошибка проверки SHA-256 при импорте файлов модели";
     } finally {
       importBtn.disabled = false;
@@ -600,13 +730,14 @@ export async function mountSettings(): Promise<void> {
   });
 
   exportDiagBtn?.addEventListener("click", () => {
-    const json = diagnostics.exportJson();
-    downloadJson("krillion2ru-diagnostics-redacted.json", json);
-    status.textContent = "Обезличенная диагностика экспортирована";
+    void exportPersistedDiagnosticsJson(browser.storage.local).then((json) => {
+      downloadJson("krillion2ru-diagnostics-redacted.json", json);
+      status.textContent = "Обезличенная диагностика экспортирована";
+    });
   });
 
   resetBtn?.addEventListener("click", () => {
-    diagnostics.record("settings_reset", "options");
+    void recordPersistedDiagnostic(browser.storage.local, "settings_reset", "options");
     resetKeyEditor();
     const defaults = readSettings(undefined);
     void save({
@@ -644,30 +775,39 @@ export async function mountSettings(): Promise<void> {
   const health = document.querySelector<HTMLElement>("#health");
   const healthBadge = document.querySelector<HTMLElement>("#provider-health-badge");
   const checkStatusBtn = document.querySelector<HTMLButtonElement>("#check-status-btn");
-  const popupBergamotBox = document.querySelector<HTMLElement>("#popup-bergamot-box");
-  const popupBergamotStatus = document.querySelector<HTMLElement>("#popup-bergamot-status");
-  const popupBergamotDownload = document.querySelector<HTMLButtonElement>("#popup-bergamot-download");
 
   const syncPopupBergamotBox = async () => {
     if (!popupBergamotBox || !popupBergamotStatus || !popupBergamotDownload) return;
-    const showBox = settings.provider === "bergamot" || settings.bergamotEnabled;
+    const showBox =
+      settings.provider === "bergamot" ||
+      settings.bergamotEnabled ||
+      Boolean(lastDownloadState?.active);
     popupBergamotBox.hidden = !showBox;
     if (!showBox) return;
     try {
-      const response = (await browser.runtime.sendMessage({ type: "bergamot-status" })) as {
+      const response = (await browser.runtime.sendMessage({ type: "bergamot-download-status" })) as {
         pairs?: BergamotPairSummary[];
+        download?: DownloadStatePayload;
       };
-      const installed = new Set((response?.pairs ?? []).map((p) => p.pair));
+      const pairs = response?.pairs ?? [];
+      const installed = new Set(pairs.map((p) => p.pair));
       const hasRuEn = installed.has("ru-en");
       const hasEnRu = installed.has("en-ru");
+      if (response?.download?.active) {
+        applyDownloadUi(response.download, pairs);
+        return;
+      }
       if (hasRuEn && hasEnRu) {
         popupBergamotStatus.textContent = "Офлайн-модели: установлены (RU↔EN)";
         popupBergamotDownload.hidden = true;
       } else {
         const missing = [!hasRuEn ? "RU→EN" : "", !hasEnRu ? "EN→RU" : ""].filter(Boolean).join(", ");
-        popupBergamotStatus.textContent = `Офлайн-модели: не скачаны (${missing})`;
+        popupBergamotStatus.textContent = response?.download?.stage === "error" && response.download.errorMessage
+          ? response.download.errorMessage
+          : `Офлайн-модели: не скачаны (${missing})`;
         popupBergamotDownload.hidden = false;
       }
+      applyDownloadUi(response?.download, pairs);
     } catch {
       popupBergamotStatus.textContent = "Офлайн-модели: статус недоступен";
       popupBergamotDownload.hidden = false;
@@ -704,41 +844,56 @@ export async function mountSettings(): Promise<void> {
     }
   };
 
+  browser.runtime.onMessage.addListener((message) => {
+    if (
+      typeof message !== "object" ||
+      message === null ||
+      (message as { type?: unknown }).type !== "bergamot-download-progress"
+    ) {
+      return;
+    }
+    const dl = (message as { state?: DownloadStatePayload }).state;
+    if (!dl) return;
+    applyDownloadUi(dl);
+    if (dl.active) {
+      status.textContent = formatDownloadSummary(dl);
+    } else if (dl.stage === "done") {
+      status.textContent = "Офлайн-модели RU↔EN проверены по SHA-256 и готовы";
+      void refreshBergamotStatus();
+      void refreshHealth(false);
+    } else if (dl.stage === "error") {
+      status.textContent = dl.errorMessage ?? "Ошибка загрузки офлайн-моделей";
+      void refreshBergamotStatus();
+      void refreshHealth(false);
+    }
+  });
+
   popupBergamotDownload?.addEventListener("click", () => {
     const perm = bergamotDownloadPermissions();
-    void browser.permissions.request(perm).then(async (granted) => {
-      if (!granted) {
-        status.textContent = "Доступ к хосту моделей Mozilla не предоставлен";
-        await refreshHealth(false);
+    void browser.permissions.contains(perm).then(async (hasPerm) => {
+      if (!hasPerm) {
+        // In Chrome, calling permissions.request() from a popup immediately closes the popup
+        // before its callback runs. Open the options page where the permission prompt stays alive.
+        const url = browser.runtime.getURL("/options.html#bergamot-download" as never);
+        if (browser.tabs?.create) {
+          await browser.tabs.create({ url });
+        } else {
+          await browser.runtime.openOptionsPage();
+        }
         return;
       }
-      popupBergamotDownload.disabled = true;
-      try {
-        const response = (await browser.runtime.sendMessage({ type: "bergamot-status" })) as {
-          pairs?: BergamotPairSummary[];
-        };
-        const installed = new Set((response?.pairs ?? []).map((p) => p.pair));
-        for (const pair of ["ru-en", "en-ru"] as const) {
-          if (installed.has(pair)) continue;
-          await downloadAndInstallBergamotPair(pair, {
-            onProgress: (p) => {
-              if (popupBergamotStatus) popupBergamotStatus.textContent = `Загрузка ${pair}: ${p.stage}…`;
-              status.textContent = `Загрузка модели ${pair}: ${p.stage}…`;
-            },
-          });
-        }
-        status.textContent = "Офлайн-модели RU↔EN проверены и готовы";
-        await refreshBergamotStatus();
-        await refreshHealth(false);
-      } catch {
-        status.textContent = "Ошибка загрузки офлайн-моделей — проверьте сеть";
-        if (popupBergamotStatus) popupBergamotStatus.textContent = "Ошибка загрузки моделей";
-        await refreshHealth(false);
-      } finally {
-        popupBergamotDownload.disabled = false;
+      const res = (await browser.runtime.sendMessage({
+        type: "bergamot-download-start",
+        pairs: ["ru-en", "en-ru"],
+      })) as { ok?: boolean; state?: DownloadStatePayload; errorCode?: BergamotErrorCode } | undefined;
+      if (res?.state) applyDownloadUi(res.state);
+      if (res?.ok) {
+        status.textContent = "Фоновая загрузка офлайн-моделей запущена…";
+      } else {
+        status.textContent = res?.state?.errorMessage ?? describeBergamotError(res?.errorCode ?? "network_error");
       }
     }, () => {
-      status.textContent = "Не удалось запросить разрешение на загрузку";
+      status.textContent = "Не удалось проверить разрешение на загрузку моделей";
     });
   });
 

@@ -71,7 +71,11 @@
         </div>
         <div id="popup-bergamot-box" class="popup-offline-box" hidden>
           <span id="popup-bergamot-status">Офлайн-модели: проверка…</span>
-          <button id="popup-bergamot-download" type="button">Скачать офлайн-модели (RU↔EN)</button>
+          <progress id="popup-bergamot-progress" max="100" value="0" hidden style="width:100%;height:8px;accent-color:#0e7490"></progress>
+          <div class="row">
+            <button id="popup-bergamot-download" type="button">Скачать офлайн-модели (RU↔EN)</button>
+            <button id="popup-bergamot-cancel" type="button" hidden>Отмена</button>
+          </div>
         </div>
         <div class="popup-grid popup-selects">
           <label class="field">

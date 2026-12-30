@@ -102,7 +102,15 @@ export function restoreLatinPatterns(translated: string, tokens: readonly string
 }
 
 function numericTokens(text: string): string[] {
-  return text.match(/\d+(?:[.,]\d+)*/gu) ?? [];
+  // Normalize thousands separators (comma, space, NBSP, narrow NBSP) between digit groups:
+  // e.g. "10,000+" (EN) and "10 000+" / "10\u00a0000+" / "10000+" (RU) all normalize to "10000".
+  let normalized = text;
+  let prev = "";
+  while (normalized !== prev) {
+    prev = normalized;
+    normalized = normalized.replace(/(\d)[,\u00a0\u202f ](?=\d{3}(?!\d))/gu, "$1");
+  }
+  return (normalized.match(/\d+(?:[.,]\d+)*/gu) ?? []).map((token) => token.replace(",", "."));
 }
 
 export function preservesNumericTokens(source: string, translated: string): boolean {
@@ -431,10 +439,23 @@ export class OnlineTranslationBroker {
 
     const requested = msg.compareProvider;
     const comparison = requested !== undefined;
-    if (comparison && ((!benchmark && (sourceLang !== "ru" || targetLang !== "en")) ||
-        !settings.autoTranslateOnline || settings.providerStrategy !== "compare" ||
+    const autoMultiAllowed =
+      settings.provider === "auto" &&
+      settings.autoTranslateOnline &&
+      sourceLang === "ru" &&
+      targetLang === "en" &&
+      resolveOnlineProviderOrder(settings).includes(requested as OnlineProvider);
+    if (
+      comparison &&
+      !autoMultiAllowed &&
+      ((!benchmark && (sourceLang !== "ru" || targetLang !== "en")) ||
+        !settings.autoTranslateOnline ||
+        settings.providerStrategy !== "compare" ||
         !ONLINE_PROVIDERS.includes(requested as OnlineProvider) ||
-        !settings.compareProviders.includes(requested as OnlineProvider))) return { text: null, provider: "", cached: false };
+        !settings.compareProviders.includes(requested as OnlineProvider))
+    ) {
+      return { text: null, provider: "", cached: false };
+    }
     const providers = comparison ? [requested as OnlineProvider].filter((id) =>
       (id !== "deepl" || !!settings.deeplApiKey) &&
       (id !== "yandex" || !!settings.yandexApiKey) &&
